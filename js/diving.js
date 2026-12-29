@@ -160,17 +160,13 @@ function catchUp(seconds) {
   if ((end.flat || end.foul) && state.dive !== "Surface") order("Surface");
   const m = state.meet;
   if (m && m.phase === "passage") {
-    m.left = Math.max(
-      0,
-      m.left - (sub.fuel <= 0 || sub.batt <= 0 ? Math.max(end.miles, (8 * seconds) / 3600) : end.miles),
-    ); /* she waits for us if we arrive */
-    if (m.left <= 0.3) {
+    m.left = Math.max(0, m.left - (COW_KN * seconds) / 3600); /* she comes up and waits for us */
+    if (m.left <= 0.05) {
       m.phase = "wait";
       m.t = 0;
       m.told = "";
     }
   }
-  if (m && seconds >= 120) course = m.brg;
   speed = revs = orderSpeed();
   if (seconds < 120) return;
   const pc = (v) => Math.round(v * 100) + "%";
@@ -215,7 +211,7 @@ function stepDive(dt) {
     awash,
     tell,
   );
-  stepMeet(dt, speed * (gap > 2 ? 0 : gap * rate));
+  stepMeet(dt, gap > 2 ? 0 : gap * rate);
   state.batt = sub.batt;
   state.at = now;
   Object.keys(AIR).forEach((k) => {

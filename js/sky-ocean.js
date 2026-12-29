@@ -75,6 +75,7 @@ const U = {
   uSink: num(0),
   uHDR: num(1),
   uBreak: num(V3(999, 0, 0)),
+  uCow: num(V3(-480, -170, 0)) /* where the supply boat is, and how much wake she throws */,
   uMirror: TSL.texture(blankPicture),
   uMirrorMat: num(new THREE.Matrix4()),
   uMirrorOn: num(0),
@@ -762,7 +763,14 @@ const seaAbove = skinned(
       .mul(exp(sq(bd.add(0.2).div(select(bd.lessThan(-0.2), float(2.6), float(8)))).negate()))
       .mul(exp(sq(q.y.div(45)).negate()))
       .mul(ragged.mul(0.8).add(0.62));
-    cover = max(max(cover, crest), max(churn, max(max(wash, roll), feather)));
+    /* the supply boat's own wake, so that she can be picked out a long way off */
+    const behind2 = max(U.uCow.x.sub(30).sub(q.x), 0);
+    const theirs = exp(sq(q.y.sub(U.uCow.y).div(behind2.mul(0.05).add(3))).negate())
+      .mul(exp(behind2.div(70).negate()))
+      .mul(step(q.x, U.uCow.x.sub(30)))
+      .mul(U.uCow.z)
+      .mul(ragged.mul(0.7).add(0.5));
+    cover = max(max(cover, crest), max(churn, max(max(wash, roll), max(feather, theirs))));
     cover = clamp(
       max(
         cover,

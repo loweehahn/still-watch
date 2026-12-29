@@ -85,6 +85,8 @@ function updateCamera(dt) {
   cam.shotAge += dt;
   const s = cam.shot === "Periscope" && !scopeUp() ? "Orbit" : cam.shot;
   let fov = baseFov;
+  /* the Pelican view looks a long way astern through a lens, as a lookout would */
+  if (s === "Rendezvous" && cow.g.position.x < -150) fov = baseFov * 0.45;
   if (s === "Periscope") {
     wantP.set(3.95, YT + 8.25, 0).applyMatrix4(boat.matrixWorld);
     const cp = Math.cos(cam.lookPitch * 0.5);
@@ -161,7 +163,14 @@ function updateCamera(dt) {
     d *= Math.max(1, Math.min(1.7, 1.1 / camera.aspect));
     wantP.set(Math.cos(cam.yaw) * Math.cos(p) * d, ty + Math.sin(p) * d, Math.sin(cam.yaw) * Math.cos(p) * d);
     wantT.set(below ? 0 : lerp(0, 3, 1 - topside), ty, 0);
-    if (s === "Rendezvous" && cow.g.visible) {
+    if (s === "Rendezvous" && cow.g.position.x < -150) {
+      /* she is far astern: look at her over our own boat, as a lookout would */
+      const x = cow.g.position.x,
+        z = cow.g.position.z,
+        back = (95 * cam.dist) / 74 / Math.hypot(x, z);
+      wantP.set(-x * back, 26 * (cam.dist / 74), -z * back);
+      wantT.set(x * 0.35, 0, z * 0.35);
+    } else if (s === "Rendezvous") {
       /* both boats in one frame */
       const mx = Math.min(cow.g.position.x * 0.5, 90),
         mz = cow.g.position.z * 0.5;

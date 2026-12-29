@@ -1,25 +1,28 @@
 "use strict";
-/* ---------- the Milk Cow: a supply boat of our own design, the Pelican ----------
-   Signal, turn on to the meeting course, keep station astern of her and take the hose. The real Type XIV supply
-   boats were gone before the Type XXI was at sea, so this meeting is make-believe. Transfer times are shortened. */
+/* ---------- the Milk Cow: the Pelican, modelled on the German Type XIV supply boat (U-459 and her sisters) ----------
+   She shadows us from well astern, on the surface in fair weather and at periscope depth when the sea gets up.
+   Signal and she closes, takes station ahead and passes the hose. The real Type XIV supply boats were gone before
+   the Type XXI was at sea, so all this is make-believe. Transfer times are shortened. */
 const HOME_COURSE = 247,
   CLOSE = ["approach", "rig", "pump", "cast"],
-  PHASES = ["passage", "wait"].concat(CLOSE, ["leave"]);
+  PHASES = ["passage", "wait"].concat(CLOSE, ["leave"]),
+  SHADOW = { x: -480, z: -170 } /* where she usually lies, in metres from us */,
+  GAP = 0.6 /* miles she has to make up when called */,
+  COW_KN = 5; /* how fast she gains on us: about seven minutes to come up */
 const SECS = { approach: 60, rig: 25, pump: 90, cast: 20, leave: 45 };
 function checkMeet(m) {
   if (!m || !PHASES.includes(m.phase)) return null;
   const n = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(v, lo, hi) : d);
   return {
     phase: m.phase,
-    left: n(m.left, 0, 60, 0),
-    brg: n(m.brg, 0, 360, HOME_COURSE),
+    left: n(m.left, 0, GAP, 0),
     t: n(m.t, 0, 120, 0),
     got: n(m.got, 0, 1, 1),
     told: "",
   };
 }
 state.meet = checkMeet(state.meet);
-let course = state.meet && state.meet.phase !== "leave" ? state.meet.brg : HOME_COURSE;
+const course = HOME_COURSE; /* she comes to us, so we never alter course */
 function inCompany() {
   return !!state.meet && (state.meet.phase === "wait" || CLOSE.includes(state.meet.phase));
 }
@@ -27,67 +30,243 @@ function inCompany() {
 const cow = (function () {
   const g = new THREE.Group();
   g.userData.live = true;
-  g.visible = false;
   scene.add(g);
-  const hull = new THREE.LatheGeometry(
-    [
-      [0, -32],
-      [1.2, -29],
-      [2.7, -23],
-      [4.1, -13],
-      [4.6, -2],
-      [4.6, 9],
-      [4.1, 18],
-      [2.8, 26],
-      [1.3, 31],
-      [0, 32.5],
-    ].map((q) => new THREE.Vector2(q[0], q[1])),
-    28,
+  /* The hull, to the Type XIV's measurements: 67.1 m long and 9.35 m in the beam, a low broad flat deck, saddle
+     tanks bulging at the waterline and a raked stem. y = 0 is the waterline, +x the bow. */
+  const L = 33.55,
+    beam = curve([
+      [-L, 0.12],
+      [-30, 0.7],
+      [-25, 1.6],
+      [-20, 2.75],
+      [-12, 4.15],
+      [-4, 4.67],
+      [4, 4.67],
+      [12, 4.3],
+      [20, 3.15],
+      [27, 1.8],
+      [31, 0.85],
+      [L, 0.08],
+    ]),
+    wide = curve([
+      [-L, 0.1],
+      [-30, 0.55],
+      [-22, 1.5],
+      [-12, 2.6],
+      [-4, 2.95],
+      [8, 2.85],
+      [18, 2.15],
+      [27, 1.2],
+      [L, 0.07],
+    ]),
+    high = curve([
+      [-L, 1.25],
+      [-20, 1.35],
+      [0, 1.4],
+      [16, 1.5],
+      [26, 2.1],
+      [L, 3],
+    ]),
+    keel = curve([
+      [-L, 0.5],
+      [-30, -0.7],
+      [-23, -2.2],
+      [-15, -6.2],
+      [-10, -6.5],
+      [16, -6.5],
+      [22, -5.2],
+      [27, -3.6],
+      [31.6, -0.4],
+      [L, 2.8],
+    ]);
+  /* half the cross-section, deck edge round to keel */
+  function round(x) {
+    const w = beam(x),
+      d = Math.min(wide(x), w),
+      top = high(x),
+      D = Math.max(0.1, top - keel(x));
+    return [
+      [d, 0],
+      [d + 0.03, 0.08],
+      [lerp(d, w, 0.62), 0.15],
+      [lerp(d, w, 0.96), 0.23],
+      [w, 0.37],
+      [w * 0.91, 0.59],
+      [w * 0.65, 0.79],
+      [w * 0.27, 0.965],
+      [0, 1],
+    ].map(([z, f]) => [z, top - D * f]);
+  }
+  const at = [];
+  for (let i = 0; i <= 72; i++)
+    at.push(-L * Math.cos((Math.PI * i) / 72) * 0.35 + lerp(-L, L, i / 72) * 0.65);
+  const rows = at.map((x) => ({ x, p: round(x) }));
+  [1, -1].forEach((s) => {
+    const part = (a, b) => rows.map(({ x, p }) => p.slice(a, b).map(([z, y]) => [x, y, s * z]));
+    strip(part(0, 4), M.hull, g); /* casing, light grey */
+    strip(part(3, 9), M.fin, g); /* dark below the water */
+  });
+  strip(
+    rows.map(({ x }) =>
+      [-1, -0.5, 0, 0.5, 1].map((f) => [x, high(x) + 0.01, f * Math.min(wide(x), beam(x))]),
+    ),
+    M.deck,
+    g,
   );
-  const h = add(hull, M.hull, 0, -1, 0, g);
-  h.rotation.z = -Math.PI / 2;
-  h.scale.z = 1.05;
-  h.scale.x = 0.9;
-  add(new THREE.BoxGeometry(46, 0.5, 4.4), M.deck, -1, 3, 0, g);
-  add(new THREE.BoxGeometry(46, 1, 3.6), M.trim, -1, 2.4, 0, g);
-  const tower = add(new THREE.CylinderGeometry(2, 2.3, 3.6, 28), M.tower, 4, 4.9, 0, g);
-  tower.scale.x = 2;
-  const rim = add(new THREE.TorusGeometry(2, 0.09, 8, 40), M.rail, 4, 7.6, 0, g);
-  rim.rotation.x = Math.PI / 2;
-  rim.scale.x = 2;
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU;
-    add(
-      new THREE.CylinderGeometry(0.04, 0.04, 0.9, 6),
-      M.rail,
-      4 + Math.cos(a) * 4,
-      7.15,
-      Math.sin(a) * 2,
-      g,
+  /* where the casing is at a given height */
+  const side = (x, y) => {
+    const p = round(x);
+    for (let k = 0; k < p.length - 1; k++)
+      if (y >= p[k + 1][1])
+        return lerp(p[k][0], p[k + 1][0], clamp((p[k][1] - y) / Math.max(1e-4, p[k][1] - p[k + 1][1]), 0, 1));
+    return 0;
+  };
+  /* the long row of free-flooding slots */
+  [1, -1].forEach((s) => {
+    for (let x = -29.5; x < 25.5; x += 1.15) {
+      const y = high(x) - 0.42,
+        slot = add(new THREE.BoxGeometry(0.62, 0.17, 0.05), M.dark, x, y, s * (side(x, y) + 0.01), g);
+      slot.rotation.y = -Math.atan(s * (side(x + 0.5, y) - side(x - 0.5, y)));
+    }
+  });
+
+  const v = (x, y, z) => V3(x, y, z),
+    rod = (a, b, r, m) => bar(a, b, r, m || M.rail, g),
+    post = (x, z, y0, y1, r, m) => rod(v(x, y0, z), v(x, y1, z), r, m);
+  /* a block standing on the deck, from its plan outline; `hole` leaves a wall open at the top */
+  function block(outline, y0, y1, m, hole) {
+    const shape = (o) => new THREE.Shape(o.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const sh = shape(outline);
+    if (hole) sh.holes.push(shape(hole));
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: y1 - y0, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2);
+    return add(geo, m, 0, y0, 0, g);
+  }
+  function rails(points, y, h) {
+    points.forEach(([x, z], i) => {
+      post(x, z, y, y + h, 0.035);
+      const next = points[i + 1];
+      if (next)
+        [h, h * 0.55].forEach((up) => rod(v(x, y + up, z), v(next[0], y + up, next[1]), 0.022, M.rail));
+    });
+  }
+
+  /* a small tower about amidships: rounded bridge forward, the gun platform behind it */
+  const D = high(0),
+    bridge = [
+      [-1.9, 1.35],
+      [0.8, 1.5],
+      [2.1, 1.2],
+      [2.75, 0.65],
+      [2.95, 0],
+      [2.75, -0.65],
+      [2.1, -1.2],
+      [0.8, -1.5],
+      [-1.9, -1.35],
+    ],
+    inner = bridge.map(([x, z]) => [(x - 0.4) * 0.93 + 0.4, z * 0.9]);
+  block(bridge, D, D + 3.2, M.tower);
+  block(bridge, D + 3.2, D + 4.3, M.tower, inner);
+  block(
+    bridge.map(([x, z]) => [(x - 0.4) * 1.05 + 0.4, z * 1.08]),
+    D + 4.2,
+    D + 4.34,
+    M.trim,
+    inner,
+  );
+  const stand = [
+    [-1.9, 1.6],
+    [-3.9, 1.6],
+    [-4.9, 1.15],
+    [-5.4, 0],
+    [-4.9, -1.15],
+    [-3.9, -1.6],
+    [-1.9, -1.6],
+  ];
+  block(stand, D + 2.42, D + 2.6, M.deck);
+  block(
+    [
+      [-1.9, 0.85],
+      [-3.6, 0.75],
+      [-4.2, 0],
+      [-3.6, -0.75],
+      [-1.9, -0.85],
+    ],
+    D,
+    D + 2.42,
+    M.tower,
+  );
+  rails(stand, D + 2.6, 1.05);
+  /* periscopes. The first is left out of the merged model, to be run up when she goes down */
+  const periscope = add(new THREE.CylinderGeometry(0.11, 0.13, 6, 10), M.rail, 0.1, D + 3.5, 0, g);
+  periscope.userData.live = true;
+  post(1.3, 0, D + 3.2, D + 5.9, 0.13);
+  post(1.9, 0.5, D + 3.2, D + 4.9, 0.05); /* direction-finding loop */
+  const loop = add(new THREE.TorusGeometry(0.42, 0.035, 8, 28), M.rail, 1.9, D + 5.3, 0.5, g);
+  loop.rotation.y = Math.PI / 2;
+
+  /* two 3.7 cm anti-aircraft guns, fore and aft, and a 2 cm on the platform */
+  function gun(x, y, size, aim) {
+    post(x, 0, y, y + 0.95 * size, 0.3 * size, M.dark);
+    add(new THREE.BoxGeometry(0.85 * size, 0.42 * size, 0.55 * size), M.trim, x, y + 1.12 * size, 0, g);
+    const breech = v(x, y + 1.2 * size, 0),
+      muzzle = v(x + aim * 2.4 * size, y + 2.05 * size, 0);
+    rod(breech, muzzle, 0.075 * size, M.dark);
+    rod(breech, v(x - aim * 0.7 * size, y + 0.95 * size, 0), 0.05 * size, M.dark);
+    [-1, 1].forEach((s) =>
+      add(
+        new THREE.CylinderGeometry(0.16 * size, 0.16 * size, 0.06, 12),
+        M.rail,
+        x,
+        y + 1.1 * size,
+        s * 0.34 * size,
+        g,
+      ),
     );
   }
-  const band = add(new THREE.CylinderGeometry(2.09, 2.11, 0.35, 28, 1, true), M.oil, 4, 6.1, 0, g);
-  band.scale.x = 2;
-  add(new THREE.CylinderGeometry(0.11, 0.13, 4.2, 10), M.rail, 5, 8.8, 0, g);
-  add(new THREE.CylinderGeometry(0.09, 0.11, 3, 10), M.rail, 2.4, 8.2, 0.4, g);
-  [-16, -9, 13, 20].forEach((x) =>
-    add(new THREE.CylinderGeometry(0.9, 0.9, 0.25, 20), M.dark, x, 3.35, 0, g),
+  gun(7.2, high(7.2), 1, 1);
+  gun(-8.6, high(-8.6), 1, -1);
+  gun(-3.9, D + 2.6, 0.68, -1);
+  [1, -1].forEach((s) => {
+    rails(
+      [-11.5, -9.5, -7.5, -5.5, -3.5, -1.5, 0.5, 2.5, 4.5, 6.5, 8.5, 10].map((x) => [
+        x,
+        s * (wide(x) - 0.12),
+      ]),
+      D,
+      0.95,
+    );
+  });
+
+  /* the deck: covers over the spare torpedoes stowed beneath it, stores hatches and bollards */
+  [13.6, 21.4].forEach((x) =>
+    [-0.72, 0.72].forEach((z) => add(new THREE.BoxGeometry(6.8, 0.14, 0.8), M.trim, x, high(x) + 0.08, z, g)),
   );
-  add(new THREE.CylinderGeometry(0.14, 0.18, 4, 10), M.rail, -21, 5.2, 0, g); /* derrick for the hose */
-  const boom = add(new THREE.CylinderGeometry(0.08, 0.1, 6, 8), M.rail, -23.6, 6.4, 0, g);
-  boom.rotation.z = 1.1;
-  const reel = add(new THREE.CylinderGeometry(0.75, 0.75, 1.6, 18), M.dark, -24, 3.9, 0, g);
-  reel.rotation.x = Math.PI / 2;
-  [-3, 3].forEach((x) =>
-    add(new THREE.BoxGeometry(2.4, 0.9, 1.4), M.trim, x - 13, 3.7, 0, g),
-  ); /* crates of stores */
+  [-17.5, -12.8, 10.4, 26].forEach((x) =>
+    add(new THREE.CylinderGeometry(0.5, 0.55, 0.22, 20), M.dark, x, high(x) + 0.1, 0, g),
+  );
+  [-26.5, 27.5].forEach((x) => [-0.5, 0.5].forEach((z) => post(x, z, high(x), high(x) + 0.42, 0.13, M.dark)));
+  [-15.2, -14].forEach((x, i) =>
+    add(new THREE.BoxGeometry(0.95, 0.7, 0.8), M.trim, x, high(x) + 0.36, i ? -0.55 : 0.7, g),
+  ); /* crates of stores going over */
+
+  /* aerial wires from the bow to the bridge, and from the platform to the stern */
+  post(32.4, 0, high(32.4), high(32.4) + 0.5, 0.05);
+  post(-31.5, 0, high(-31.5), high(-31.5) + 0.7, 0.05);
+  post(-5.2, 0, D + 2.6, D + 4.2, 0.045);
+  rod(v(32.4, high(32.4) + 0.5, 0), v(2.7, D + 4.35, 0), 0.02);
+  rod(v(-5.2, D + 4.2, 0), v(-31.5, high(-31.5) + 0.7, 0), 0.02);
+
   [
-    [6.2, 6.7, 0.5, 0, { cap: "peaked", white: true, hands: "binoculars", sweep: 0.4 }],
-    [2.6, 6.7, -0.6, 2.6, { hands: "rail", sweep: 0.4 }],
-    [-25.5, 3.25, 1.2, Math.PI, { coat: P.drill, cap: "drill", hands: "rail" }],
-    [-22, 3.25, -1.3, Math.PI - 0.4, { coat: P.drill, cap: "drill", hands: "rest", sweep: 0.4 }],
-    [-11, 3.25, 1.3, -1.8, { cap: "drill", hands: "mug", look: 0.6 }],
+    [1.7, D + 3.2, 0.5, 0, { cap: "peaked", white: true, hands: "binoculars", sweep: 0.4 }],
+    [-0.6, D + 3.2, -0.6, 2.6, { hands: "rail", sweep: 0.4 }],
+    [-3.3, D + 2.6, 0.95, Math.PI - 0.5, { cap: "drill", hands: "rest", sweep: 0.5 }],
+    [-28.5, high(-28.5), 0.3, Math.PI, { coat: P.drill, cap: "drill", hands: "rail" }],
+    [-24, high(-24), -0.7, Math.PI - 0.4, { coat: P.drill, cap: "drill", hands: "rest", sweep: 0.4 }],
+    [-13, high(-13), 1.5, -1.8, { cap: "drill", hands: "mug", look: 0.6 }],
+    [5.9, high(5.9), 0.85, -0.3, { cap: "drill", hands: "rest", sweep: 0.3 }],
   ].forEach(([x, y, z, face, o]) => sailor(x, y, z, face, Object.assign({ parent: g }, o)));
+  const crewmen = g.children.filter((c) => c.userData.live && c.isGroup);
   bake(g);
   g.traverse((o) => {
     if (o.isMesh) {
@@ -96,92 +275,117 @@ const cow = (function () {
     }
   });
 
-  /* the hose, floating between her stern and our bow, with orange floats along it */
+  /* the hose, passed from her stern to our bow and led back along our deck. A rubber dinghy takes it across */
   const hose = new THREE.Mesh(new THREE.BufferGeometry(), M.dark);
   hose.frustumCulled = false;
   hose.visible = false;
   hose.layers.enable(1);
   scene.add(hose);
-  const floats = [0, 1, 2, 3, 4, 5, 6].map(() => {
-    const f = ball(0.45, M.oil, 0, 0, 0, scene, 1, 0.8, 1);
-    f.visible = false;
-    f.layers.enable(1);
-    return f;
+  const dinghy = new THREE.Group();
+  dinghy.userData.live = true;
+  dinghy.visible = false;
+  scene.add(dinghy);
+  const tube = add(new THREE.TorusGeometry(1.05, 0.36, 10, 32), M.navy, 0, 0.22, 0, dinghy);
+  tube.rotation.x = Math.PI / 2;
+  tube.scale.x = 1.75;
+  add(new THREE.BoxGeometry(2.6, 0.08, 1.5), M.dark, 0, 0.1, 0, dinghy);
+  [-0.8, 0.7].forEach((x, i) =>
+    sailor(x, -0.15, 0, i ? Math.PI : 0, { parent: dinghy, pose: "sit", cap: "drill", hands: "knees" }),
+  );
+  dinghy.traverse((o) => {
+    if (o.isMesh) o.layers.enable(1);
   });
-  function lay(reach) {
+  function lay(reach, crossing) {
     const show = reach > 0.02;
     hose.visible = show;
-    if (!show) {
-      floats.forEach((f) => (f.visible = false));
-      return;
-    }
+    dinghy.visible = show && crossing && reach < 0.8;
+    if (!show) return;
     g.updateMatrixWorld();
     boat.updateMatrixWorld();
-    const a = V3(-24, 4, 0).applyMatrix4(g.matrixWorld),
-      b = V3(33.5, deckY(33.5) + 0.25, 0).applyMatrix4(boat.matrixWorld);
+    const theirs = (x, y) => V3(x, y, 0).applyMatrix4(g.matrixWorld),
+      ours = (x, z) => V3(x, deckY(x) + 0.22, z).applyMatrix4(boat.matrixWorld);
+    const a = theirs(-29, 1.55),
+      over = theirs(-34.4, 0.5),
+      b = ours(34.5, 0);
     const wet = (u) => {
-      const q = V3(lerp(a.x, b.x, u), 0, lerp(a.z, b.z, u) + Math.sin(u * Math.PI) * 4);
-      q.y = waveHeight(q.x, q.z) + 0.18;
+      const q = V3(lerp(over.x, b.x, u), 0, lerp(over.z, b.z, u) - Math.sin(u * Math.PI) * 3);
+      q.y = waveHeight(q.x, q.z) + 0.1;
       return q;
     };
-    const stern = V3(-33, 0, 0).applyMatrix4(g.matrixWorld);
-    stern.y = waveHeight(stern.x, stern.z) + 0.3;
-    const curve = new THREE.CatmullRomCurve3([a, stern, wet(0.34), wet(0.5), wet(0.66), wet(0.88), b]);
-    const pts = [];
-    for (let i = 0; i <= 30; i++) pts.push(curve.getPoint((i / 30) * clamp(reach, 0.03, 1)));
+    const curve = new THREE.CatmullRomCurve3([
+      a,
+      over,
+      wet(0.2),
+      wet(0.45),
+      wet(0.7),
+      wet(0.92),
+      b,
+      ours(26, 0.1),
+      ours(16, 0.35),
+    ]);
+    const end = clamp(reach, 0.03, 1),
+      pts = [];
+    for (let i = 0; i <= 40; i++) pts.push(curve.getPoint((i / 40) * end));
     hose.geometry.dispose();
-    hose.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.24, 6, false);
-    floats.forEach((f, i) => {
-      const u = (i + 1.5) / 10;
-      f.visible = u < reach;
-      if (f.visible) f.position.copy(curve.getPoint(u));
-    });
+    hose.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, 0.19, 6, false);
+    if (dinghy.visible) {
+      const p = curve.getPoint(end),
+        d = curve.getTangent(end);
+      dinghy.position.set(p.x, waveHeight(p.x, p.z), p.z);
+      dinghy.rotation.y = Math.atan2(-d.z, d.x);
+    }
   }
 
   let fresh = true,
-    handT = null;
+    under = false /* does the weather call for her to be submerged? */,
+    deep = 0 /* 0 surfaced, 1 at periscope depth */,
+    ride = 0 /* height of the sea under her */,
+    lean = 0;
   const spot = V3(0, 0, 0);
   function step(dt) {
     const m = state.meet;
-    let ph = m ? m.phase : "";
+    const ph = m ? m.phase : "";
     /* where she should be */
-    if (ph === "passage" && m.left < 4) spot.set(330 + m.left * 300, 0, -120);
-    else if (ph === "wait") spot.set(300, 0, -100);
-    else if (CLOSE.includes(ph)) spot.set(104, 0, -9);
-    else if (ph === "leave") spot.set(520, 0, -320);
-    const seen = !!ph && (ph !== "passage" || m.left < 4);
-    if (!seen) {
-      g.visible = false;
-      fresh = true;
-    } else {
-      if (fresh) {
-        g.position.set(spot.x, 0, spot.z);
-        if (ph === "leave") g.position.set(104, 0, -9);
-        fresh = false;
-      }
-      g.visible = true;
-      const k = 1 - Math.exp(-dt / (ph === "leave" ? 28 : 14));
-      g.position.x += (spot.x - g.position.x) * k;
-      g.position.z += (spot.z - g.position.z) * k;
-      const x = g.position.x,
-        z = g.position.z,
-        fore = waveHeight(x + 22, z),
-        aft = waveHeight(x - 22, z),
-        mid = waveHeight(x, z);
-      g.position.y += ((fore + aft + mid * 2) / 4 - g.position.y) * (1 - Math.exp(-dt / 1.2));
-      g.rotation.z += (Math.atan2(fore - aft, 44) * 0.6 - g.rotation.z) * (1 - Math.exp(-dt / 1.2));
-      g.rotation.y += ((ph === "leave" ? 0.5 : 0) - g.rotation.y) * (1 - Math.exp(-dt / 6));
-    }
+    const shadowing = !ph || ph === "leave";
+    if (shadowing) spot.set(SHADOW.x + Math.sin(T * 0.011) * 60, 0, SHADOW.z + Math.sin(T * 0.017 + 1) * 35);
+    else if (ph === "passage") {
+      const p = clamp(1 - m.left / GAP, 0, 1);
+      spot.set(lerp(SHADOW.x, 300, p), 0, lerp(SHADOW.z, -100, p) - Math.sin(p * Math.PI) * 50);
+    } else if (ph === "wait") spot.set(300, 0, -100);
+    else spot.set(70, 0, -42); /* her stern abreast our bow, some 40 m off, as they refuelled */
+
+    /* she dives for a rough sea, and comes up once it has gone well down */
+    const was = under;
+    if (wx.sea > 1.35) under = true;
+    else if (wx.sea < 1.2) under = false;
+    if (fresh) {
+      g.position.set(spot.x, 0, spot.z);
+      deep = under ? 1 : 0;
+      fresh = false;
+    } else if (under !== was)
+      log(under ? "Pelican slips under to ride out the sea." : "Pelican is coming to the surface.");
+    deep += clamp((under ? 1 : 0) - deep, -dt / 25, dt / 25);
+    crewmen.forEach((c) => (c.visible = deep < 0.2));
+
+    /* across faster than along, so that dropping astern she draws well clear of us first */
+    g.position.x += (spot.x - g.position.x) * (1 - Math.exp(-dt / (shadowing ? 70 : 14)));
+    g.position.z += (spot.z - g.position.z) * (1 - Math.exp(-dt / (shadowing ? 25 : 14)));
+    const x = g.position.x,
+      z = g.position.z,
+      fore = waveHeight(x + 22, z),
+      aft = waveHeight(x - 22, z),
+      mid = waveHeight(x, z),
+      soft = 1 - Math.exp(-dt / 1.2);
+    ride += ((fore + aft + mid * 2) / 4 - ride) * soft;
+    lean += (Math.atan2(fore - aft, 44) * 0.6 - lean) * soft;
+    /* at periscope depth only the head of the periscope breaks the surface */
+    g.position.y = lerp(ride, ride - 9.8, deep);
+    periscope.position.y = D + 3.5 + deep * 3.6;
+    g.rotation.z = lean * (1 - deep) - ((under ? 1 : 0) - deep) * 0.05;
+    U.uCow.value.set(x, z, (1 - smooth(0.05, 0.5, deep)) * clamp(speed / 12, 0, 1));
     lay(
-      !g.visible
-        ? 0
-        : ph === "rig"
-          ? m.t / SECS.rig
-          : ph === "pump"
-            ? 1
-            : ph === "cast"
-              ? 1 - m.t / SECS.cast
-              : 0,
+      ph === "rig" ? m.t / SECS.rig : ph === "pump" ? 1 : ph === "cast" ? 1 - m.t / SECS.cast : 0,
+      ph === "rig",
     );
     /* our two hands climb out of the hatch and walk forward, and go back the same way */
     const out =
@@ -195,37 +399,31 @@ const cow = (function () {
       place(c, c.t);
     });
   }
-  return { g, step };
+  return { g, step, under: () => under, deep: () => deep };
 })();
 
 function callCow() {
   if (state.meet) {
     if (state.meet.phase === "leave") return;
-    log("Rendezvous cancelled. Back to our old course.");
+    log("Rendezvous cancelled. Pelican drops back astern.");
     state.meet = null;
     save();
     showMeet();
     return;
   }
-  const left = Math.round(rand(12, 30)),
-    brg = Math.round((HOME_COURSE + (Math.random() < 0.5 ? -1 : 1) * rand(35, 110) + 360) % 360);
-  state.meet = { phase: "passage", left, brg, t: 0, got: sub.fuel, told: "" };
-  const kn = sub.knots(state.speed);
-  log("Signal sent. Pelican replies: meet on bearing " + brg + "\u00b0, " + left + " miles off.");
+  state.meet = { phase: "passage", left: GAP, t: 0, got: sub.fuel, told: "" };
+  log("Signal sent. Pelican acknowledges and closes from astern.");
   log(
-    kn > 0.5
-      ? "Coming round. About " + span(left / kn) + " at this speed."
-      : "Order some speed to get us there.",
+    cow.under()
+      ? "She will come up when the sea lets her."
+      : "About " + span(GAP / COW_KN) + " to take station ahead.",
   );
   save();
   showMeet();
   showPlant();
 }
-/* one tick of the meeting: `miles` is how far we have run, in ship time; the work alongside takes real seconds */
-function stepMeet(dt, miles) {
-  const want = state.meet && state.meet.phase !== "leave" ? state.meet.brg : HOME_COURSE;
-  const turn = ((((want - course) % 360) + 540) % 360) - 180;
-  course = (course + clamp(turn, -dt * 3, dt * 3) + 360) % 360;
+/* one tick of the meeting: `hours` of ship time have gone by; the work alongside takes real seconds */
+function stepMeet(dt, hours) {
   const m = state.meet;
   if (m) {
     const up = state.dive === "Surface" && sub.d < 8 && sub.below < 0.05,
@@ -245,18 +443,17 @@ function stepMeet(dt, miles) {
       }
     };
     if (m.phase === "passage") {
-      if (sub.fuel <= 0 || sub.batt <= 0)
-        miles = Math.max(miles, (8 * dt) / 3600); /* adrift or creeping: she comes to us */
-      m.left = Math.max(0, m.left - miles);
-      if (m.left < 4 && m.told !== "seen") {
+      m.left = Math.max(0, m.left - COW_KN * hours);
+      if (m.left < GAP / 2 && m.told !== "seen" && !cow.under()) {
         m.told = "seen";
-        log("Lookout: smoke on the horizon. It is the Pelican.");
+        log("Lookout: the Pelican is coming up on our quarter.");
       }
-      if (m.left <= 0.3) next("wait");
+      if (m.left <= 0.05) next("wait");
     } else if (m.phase === "wait") {
       if (!up) once("Pelican is standing by. Surface to take the hose.");
+      else if (cow.under()) once("Pelican is lying submerged until the sea goes down.");
       else if (!calm) once("Too rough to pass a hose. Standing off until the sea goes down.");
-      else next("approach", "Closing astern of the Pelican. Hands to the foredeck.");
+      else if (cow.deep() < 0.02) next("approach", "Closing astern of the Pelican. Hands to the foredeck.");
     } else if (m.phase === "leave") {
       m.t += dt;
       if (m.t >= SECS.leave) {
@@ -282,8 +479,7 @@ function stepMeet(dt, miles) {
           sub.fuel = 1;
           next("cast", "Bunkers full. Casting off.");
         }
-      } else if (m.t >= SECS.cast)
-        next("leave", "Pelican dips her flag and turns away. Resuming our course.");
+      } else if (m.t >= SECS.cast) next("leave", "Pelican dips her flag and drops back astern.");
       state.fuel = sub.fuel;
     }
   }
@@ -301,23 +497,13 @@ function meetText() {
   const m = state.meet;
   if (!m) return "";
   if (m.phase !== "passage") return MEETING[m.phase];
-  const kn = sub.knots(state.speed);
-  return (
-    "Milk Cow bearing " +
-    m.brg +
-    "\u00b0, " +
-    (m.left < 10 ? m.left.toFixed(1) : Math.round(m.left)) +
-    " miles" +
-    (kn > 0.5 ? ", " + span(m.left / kn) : "") +
-    "."
-  );
+  return "Milk Cow closing from astern, " + span(m.left / COW_KN) + ".";
 }
 function showMeet() {
   const b = $("bCow"),
     v = $("view-Rendezvous");
   b.textContent = state.meet && state.meet.phase !== "leave" ? "Cancel rendezvous" : "Call the Milk Cow";
   b.disabled = state.meet ? state.meet.phase === "leave" : sub.d >= 17.5;
-  if (v) v.hidden = !state.meet;
-  if (!state.meet && state.view === "Rendezvous") $("view-Orbit").click();
+  if (v) v.textContent = state.meet ? "Rendezvous" : "Pelican";
 }
 $("bCow").onclick = callCow;
