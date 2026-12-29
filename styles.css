@@ -33,7 +33,9 @@ canvas#sea:active {
   position: fixed;
   transition: opacity 1.2s ease;
 }
-body.idle .hud {
+/* left alone, the controls and log fade; the branding and readings stay unless the panel is hidden by hand */
+body.idle .hud:not(#head),
+body.bare #head {
   opacity: 0;
   pointer-events: none;
 }

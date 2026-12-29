@@ -151,6 +151,7 @@ function hide(v) {
   hidden = v;
   clearTimeout(idleTimer);
   document.body.classList.toggle("idle", v);
+  document.body.classList.toggle("bare", v);
   if (!v) wake();
 }
 $("bHide").onclick = () => hide(true);
