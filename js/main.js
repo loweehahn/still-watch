@@ -277,6 +277,7 @@ function frame(now) {
   droplets.step(dt, -speed * 0.514);
   sheets.step(dt, -speed * 0.514);
   mist.step(dt, -speed * 0.514);
+  stepGpu(dt);
 
   nextRemark -= dt;
   if (nextRemark < 0) {

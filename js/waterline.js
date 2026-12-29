@@ -32,6 +32,7 @@ function setSide(under) {
     w.mesh.visible = !under;
   });
   smoke.pts.visible = !under;
+  if (GPU.on) GPU.spray.mesh.visible = !under && GPU.rich.value > 0 && GPU.spray.live;
   rain.visible = !under && LENS.rain;
   gulls.forEach((b, i) => {
     b.g.visible = !under && LENS.gulls[i];

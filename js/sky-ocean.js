@@ -42,7 +42,6 @@ function rippleTexture() {
 const ripples = rippleTexture();
 
 /* ---------- shared sky ---------- */
-const TSL = THREE.TSL;
 /* a stand-in until there is a mirror picture to show */
 const blankPicture = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType }).texture;
 const num = (v) => TSL.uniform(v);
@@ -356,12 +355,44 @@ function oceanGeometry(n, half) {
   return g;
 }
 
+/* the height of the sea at a point given along and across the boat, as drawn */
+function seaHeight(p) {
+  const { float, vec2, sin, pow, length, smoothstep, texture } = TSL;
+  const r = length(p),
+    far = float(1).sub(smoothstep(500, 1600, r)),
+    near = float(1).sub(smoothstep(260, 900, r));
+  const d = texture(
+    texDisp,
+    vec2(p.x.add(U.uDist), p.y)
+      .div(256)
+      .add(0.5 / 128),
+  ).level(0);
+  let h = float(0);
+  for (let i = 0; i < 3; i++) {
+    const w = U.uWaves.element(i),
+      s = sin(w.x.mul(p.x).add(w.y.mul(p.y)).sub(w.w))
+        .mul(0.5)
+        .add(0.5);
+    h = h.add(w.z.mul(pow(s, 1.4).mul(2).sub(0.83)));
+  }
+  return h
+    .mul(U.uSea)
+    .add(wakeH(p))
+    .add(breakHeightNode(p))
+    .mul(far)
+    .add(
+      d.r
+        .sub(0.50196)
+        .mul(2.0079 * 4)
+        .mul(near),
+    );
+}
+
 /* where each point of the sea stands */
 const seaShape = TSL.Fn(() => {
-  const { float, vec2, vec3, sin, pow, length, smoothstep, texture, positionGeometry } = TSL;
+  const { float, vec2, vec3, length, smoothstep, texture, positionGeometry } = TSL;
   const p = positionGeometry,
     r = length(p.xz),
-    far = float(1).sub(smoothstep(500, 1600, r)),
     near = float(1).sub(smoothstep(260, 900, r));
   const d = texture(
     texDisp,
@@ -372,20 +403,21 @@ const seaShape = TSL.Fn(() => {
     .level(0)
     .rgb.sub(0.50196)
     .mul(2.0079 * 4);
-  let h = float(0);
-  for (let i = 0; i < 3; i++) {
-    const w = U.uWaves.element(i),
-      s = sin(w.x.mul(p.x).add(w.y.mul(p.z)).sub(w.w))
-        .mul(0.5)
-        .add(0.5);
-    h = h.add(w.z.mul(pow(s, 1.4).mul(2).sub(0.83)));
+  let y = seaHeight(p.xz);
+  if (GPU.on) {
+    const chop = texture(
+      GPU.sea.chop,
+      vec2(p.x.add(U.uDist), p.z)
+        .div(64)
+        .add(0.5 / 256),
+    ).level(0);
+    y = y.add(chop.a.mul(GPU.rich).mul(float(1).sub(smoothstep(60, 240, r))));
   }
-  const y = h.mul(U.uSea).add(wakeH(p.xz)).add(breakHeightNode(p.xz)).mul(far).add(d.x.mul(near));
   return vec3(p.x.add(d.y.mul(near)), y, p.z.add(d.z.mul(near)));
 })();
 
 /* slopes, foam and everything both sides of the surface need to know about a point on it */
-function seaSkin() {
+function seaSkin(detailed) {
   const {
     float,
     vec2,
@@ -462,6 +494,24 @@ function seaSkin() {
       .mul(one.sub(smoothstep(20, 160, dist)))
       .mul(slick),
   );
+  let caps = float(0),
+    wakeFoam = vec2(0, 0);
+  /* the finer waves and the lasting wake are only seen from above; underneath stays calm */
+  if (GPU.on && detailed) {
+    const fineTile = texture(GPU.sea.ripple, wp.div(16).add(0.5 / 256)),
+      chopTile = texture(GPU.sea.chop, wp.div(64).add(0.5 / 256));
+    slope = slope.add(
+      fineTile.rg
+        .mul(one.sub(smoothstep(25, 170, dist)))
+        .add(chopTile.rg.mul(one.sub(smoothstep(160, 700, dist))))
+        .mul(slick)
+        .mul(GPU.rich),
+    );
+    caps = chopTile.b.mul(GPU.rich).mul(one.sub(smoothstep(300, 900, dist)));
+    const field = GPU.wake.at(vBase),
+      seen = GPU.wake.cover(vBase).mul(GPU.rich);
+    wakeFoam = texture(GPU.wake.texture, field).rg.mul(seen);
+  }
   const h0 = wakeH(vBase).add(breakHeightNode(vBase)),
     qx = vBase.add(vec2(0.7, 0)),
     qz = vBase.add(vec2(0, 0.7));
@@ -493,6 +543,8 @@ function seaSkin() {
     A,
     B,
     N,
+    caps,
+    wakeFoam,
   };
 }
 
@@ -585,7 +637,9 @@ const seaAbove = skinned(
       A,
       B,
       N,
-    } = seaSkin();
+      caps,
+      wakeFoam,
+    } = seaSkin(true);
     const nv = max(dot(N, V), 0);
     let fres = pow(one.sub(nv), 5).mul(0.98).add(0.02);
     fres = fres.mul(one.sub(smoothstep(40, 900, dist).mul(0.32))); /* distant wave faces darken the horizon */
@@ -708,7 +762,21 @@ const seaAbove = skinned(
       .mul(exp(sq(bd.add(0.2).div(select(bd.lessThan(-0.2), float(2.6), float(8)))).negate()))
       .mul(exp(sq(q.y.div(45)).negate()))
       .mul(ragged.mul(0.8).add(0.62));
-    cover = clamp(max(max(cover, crest), max(churn, max(max(wash, roll), feather))), 0, 1);
+    cover = max(max(cover, crest), max(churn, max(max(wash, roll), feather)));
+    cover = clamp(
+      max(
+        cover,
+        max(
+          caps.mul(broad.mul(0.6).add(0.45)).min(0.75),
+          wakeFoam.x
+            .min(0.85)
+            .mul(ragged.mul(0.7).add(0.25))
+            .mul(texture(texFoam, wp.div(9)).g.mul(0.9).add(0.45)),
+        ),
+      ),
+      0,
+      1,
+    );
 
     /* lacy where thin, solid where freshly broken */
     const clumps = texture(texFoam, wp.div(64).add(vec2(0, U.uTime.mul(0.002)))).r;
@@ -721,9 +789,10 @@ const seaAbove = skinned(
       core
         .mul(0.55)
         .add(max(wash, roll).mul(0.45))
-        .add(max(A.b, B.b.mul(0.5)).mul(0.3)),
+        .add(max(A.b, B.b.mul(0.5)).mul(0.3))
+        .add(wakeFoam.y.mul(0.6)),
       0,
-      0.8,
+      0.85,
     );
     col = mix(
       col,

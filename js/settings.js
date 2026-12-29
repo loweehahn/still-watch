@@ -1,6 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const canvas = $("sea");
+const TSL = THREE.TSL; /* three.js's shading language */
 const renderer = window.gfx; /* made and started by the page, see index.html */
 
 const TAU = Math.PI * 2,

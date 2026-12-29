@@ -307,6 +307,7 @@ function water(n, o) {
       q.size = rand(o.size[0], o.size[1]) * (scale || 1);
       q.seed = Math.random();
       q.sea = -99;
+      if (o.fine && GPU.on && Math.random() < o.fine) GPU.spray.burst(p, v, q.life);
     },
     step(dt, flow) {
       let k = 0;
@@ -354,6 +355,7 @@ function water(n, o) {
   };
 }
 const droplets = water(9000, {
+  fine: 0.6,
   size: [0.1, 0.27],
   grow: 0.3,
   alpha: 0.95,
@@ -364,6 +366,7 @@ const droplets = water(9000, {
   drift: 1,
 });
 const sheets = water(2600, {
+  fine: 1,
   size: [0.8, 1.9],
   grow: 0.8,
   alpha: 0.72,
