@@ -322,9 +322,9 @@ function makeDive(o){
       const most=Math.min(2.2,U*.2+.32), vd=Math.max(-most,Math.min(most,(aim-s.d)*.08));
       wantPitch=-vd/Math.max(U,1)*1.05;
       wantTrim=Math.max(-12,Math.min(12,(vd-s.v)*45*(1-bite*.6)));
-    }else if(s.flooding)wantPitch=s.d<11?-.13:-.05;
-    else if(s.blowing&&s.d>8)wantPitch=.09;
-    wantPitch=Math.max(-.21,Math.min(.21,wantPitch))*bite;
+    }else if(s.blowing&&s.d>8)wantPitch=.09;
+    /* she settles on an even keel until the deck is awash, then goes down with only a gentle bow-down angle */
+    wantPitch=Math.max(s.d<DRAFT+1.7?0:-.065,Math.min(.21,wantPitch))*bite;
     s.planes=toward(s.planes,Math.max(-1,Math.min(1,(wantPitch-s.pitch)*9)),dt*.6);
     s.pitch+=(wantPitch-s.pitch)*(1-Math.exp(-dt/5));
     s.trim=toward(s.trim,wantTrim,dt*2.5);
