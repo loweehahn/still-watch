@@ -124,8 +124,7 @@ button:disabled,button[aria-disabled="true"]{opacity:.4;cursor:default;border-co
   <fieldset><legend>Diving</legend><div class="seg"><div class="seg" id="dives"></div>
     <div id="depthBox"><input id="depth" type="range" min="20" max="135" step="1" value="60" aria-label="Depth to the keel in metres"><output id="depthOut" for="depth">60 m</output></div>
     <button id="bSnort" aria-pressed="false" disabled title="Only at periscope depth">Snorkel</button>
-    <button id="bStores" disabled title="Only on the surface">Restock air stores</button>
-    <button id="bCow" title="Signal a supply boat for fuel: surfaced or at periscope depth">Call the Milk Cow</button></div></fieldset>
+    <button id="bCow" title="Signal a supply boat for fuel and air stores: surfaced or at periscope depth">Call the Milk Cow</button></div></fieldset>
   <fieldset><legend>Weather</legend><div class="seg" id="weathers"></div></fieldset>
   <fieldset><legend>Engine order</legend><div class="seg"><div class="seg" id="speeds"></div>
     <button id="bCaptain" aria-pressed="true" title="Let the captain ease the engines and shut the hatch in heavy seas">Captain's judgement</button></div></fieldset>
@@ -2891,7 +2890,6 @@ $("depth").value=state.depth;
 $("depth").oninput=e=>{state.depth=+e.target.value;$("depthOut").textContent=state.depth+" m";if(state.dive!=="Set depth")order("Set depth");save();};
 $("bSnort").onclick=()=>{state.snort=!state.snort;save();if(state.snort&&sub.snort<1)log("Raise the snorkel.");showPlant();};
 const storesLeft=()=>Math.floor(Math.min(sub.lime,sub.oxy)*100+.001);
-$("bStores").onclick=()=>{sub.lime=sub.oxy=state.lime=state.oxy=1;save();log("Fresh oxygen bottles and absorber canisters stowed.");showPlant();};
 const span=h=>h>=48?Math.round(h/24)+" days":h>=1.75?Math.round(h)+" h":h>=1/30?Math.round(h*60)+" min":"under 2 min";
 function showPlant(){
   const pct=sub.batt*100, atPD=state.dive==="Periscope depth"&&sub.tanks>=1&&Math.abs(sub.d-PERISCOPE)<1.6;
@@ -2907,7 +2905,6 @@ function showPlant(){
   const low=state.dive==="Surface"&&sub.tanks<1&&sub.air<BLOW_NEED;
   ["dive-Periscope-depth","dive-Set-depth"].forEach(id=>{const b=$(id);b.setAttribute("aria-disabled",low);
     b.title=low?"Needs "+BLOW_NEED*100+"% compressed air":"";});
-  $("bStores").disabled=sub.d>=7.2||storesLeft()>=100;
   $("bSnort").disabled=!atPD&&!state.snort;$("bSnort").setAttribute("aria-pressed",!!state.snort);
   const up=chargeAt(sub.batt,revs,sub.engine), use=drainAt(revs);
   let t;
@@ -2926,7 +2923,7 @@ function showPlant(){
   if(sub.d>100)t+=" Seabed "+Math.round(-sub.d-sea3.floorUnder())+" m under the keel.";
   const airing=sub.airing;
   if(airing&&(sub.co2>.3||sub.o2<20.5))t+=" Airing the boat.";
-  else if(!airing&&(sub.lime<=0||sub.oxy<=0))t+=" Air stores spent, so it is going stale.";
+  else if(!airing&&(sub.lime<=0||sub.oxy<=0))t+=" Air stores spent, so it is going stale. The supply boat brings more.";
   if(storesLeft()<100&&storesLeft()>0)t+=" Air stores "+storesLeft()+"%.";
   if(state.meet)t=meetText()+" "+t;
   if(sub.fuel<=0)t="Bunkers empty. "+t;
