@@ -1921,8 +1921,8 @@ function updateCamera(dt){
   const below=cam.shot==="Screws"?true:peek?false:cam.shot==="Periscope"&&scopeUp()?false:cam.shot==="Orbit"||cam.shot==="Tower"||cam.shot==="Bridge"||cam.shot==="Periscope"?sub.d>(cam.under?10.4:11.5):sub.d>(cam.under?18:21);
   if(below!==cam.under){cam.under=below;cam.blend=0;cam.from.copy(cam.pos);cam.fromT.copy(cam.target);}
   if(state.view==="Drift"){
-    if(cam.shotAge>26){const o=["Orbit","Tower","Waterline","Gull"].concat(scopeUp()?["Periscope"]:[]).filter(v=>v!==cam.shot);changeShot(o[Math.floor(rand(0,o.length))]);}
-    if(!reduced){cam.yaw+=dt*.025;cam.lookYaw=Math.sin(T*.07)*.8;}
+    if(cam.shotAge>26){const o=["Orbit","Waterline","Gull"].filter(v=>v!==cam.shot);changeShot(o[Math.floor(rand(0,o.length))]);}
+    if(!reduced)cam.yaw+=dt*.025;
   }
   cam.shotAge+=dt;
   const s=cam.shot==="Periscope"&&!scopeUp()?"Orbit":cam.shot;
