@@ -378,6 +378,8 @@ const save=()=>{if(frozen)return;try{if(!newer(stored().at))localStorage.setItem
 const target=()=>state.weather==="Live"?LIVE:WEATHER[state.weather];
 const wx=Object.assign({},target());
 let speed=SPEEDS[state.speed], dist=0, T=0;
+let seaT=0, seaRate=1;                   /* the waves keep their own time, slower while seen from below */
+const UNDER_RATE=.25;
 let revs=speed;                             /* what the engines are doing; speed is what she makes through the water */
 const rough={eased:false,loss:0,race:0,brace:0,lid:0,shut:0,lastShut:-99,lastRace:-99};
 
@@ -390,7 +392,7 @@ const WAVES=[[9,4,.3],[14,-3,.17],[11,15,.08]].map(([n,m,a])=>{
 const waveUniform=WAVES.map(()=>new THREE.Vector4());
 function stepWaves(){
   WAVES.forEach((w,i)=>{
-    w.ph=(w.w*T - w.kx*(dist%TILE))%TAU;
+    w.ph=(w.w*seaT - w.kx*(dist%TILE))%TAU;
     waveUniform[i].set(w.kx,w.kz,w.a,w.ph);
   });
 }
@@ -499,11 +501,11 @@ function stepSea(dt){
   waitA+=dt;waitB+=dt;seaTurn^=1;
   /* whitecaps only break once the sea gets up */
   if(seaTurn||!dt){
-    seaA.step(T,wx.sea,waitA,lerp(-.2,.76,smooth(.75,1.9,wx.sea)));waitA=0;
+    seaA.step(seaT,wx.sea,waitA,lerp(-.2,.76,smooth(.75,1.9,wx.sea)));waitA=0;
     texDisp.needsUpdate=texNrmA.needsUpdate=true;
   }
   if(!seaTurn||!dt){
-    seaB.step(T,.25+wx.wind*1.05+wx.rain*.25,waitB,lerp(-.4,.22,smooth(.8,2,wx.sea)));waitB=0;
+    seaB.step(seaT,.25+wx.wind*1.05+wx.rain*.25,waitB,lerp(-.4,.22,smooth(.8,2,wx.sea)));waitB=0;
     texNrmB.needsUpdate=true;
   }
 }
@@ -3201,6 +3203,8 @@ function frame(now){
   if(passed(daylight.rise))log("Sunrise. The night watch goes below.");
   if(passed(daylight.set))log("Sun going down. Lamps lit.");
   dist+=speed*.514*dt;
+  /* from below there is little else to judge speed by, so the waves slow their own travel and her way shows */
+  seaRate+=((camUnder?UNDER_RATE:1)-seaRate)*(1-Math.exp(-dt/1.2));seaT+=dt*seaRate;
   stepWaves();stepSea(dt);updateSky();
 
   U.uTime.value=T%LOOP;U.uCloud.value=wx.cloud;U.uOver.value=wx.over;U.uFog.value=wx.fog;
@@ -3215,7 +3219,7 @@ function frame(now){
     breaker.wait=lerp(30,11,smooth(.95,2.1,wx.sea))*rand(.8,1.3);
   }
   if(breaker.x<999&&breaker.x>=-125){
-    breaker.x-=dt*(10+speed*.514);
+    breaker.x-=dt*(10*seaRate+speed*.514);
     breaker.amp=breaker.peak*smooth(-125,-70,breaker.x)*(1-smooth(55,95,breaker.x));
     if(breaker.x<36&&breaker.x>26&&breaker.peak>1.9&&T-breaker.told>30){breaker.told=T;log("Green water over the bow!");}
   }else breaker.amp=0;
