@@ -2,9 +2,9 @@
 /* ---------- the Petrel ---------- */
 const boat = new THREE.Group();
 scene.add(boat);
-const uBoatInv = { value: new THREE.Matrix4() },
-  uWet = { value: 0 },
-  uClipY = { value: -1e5 };
+const uBoatInv = TSL.uniform(new THREE.Matrix4()),
+  uWet = TSL.uniform(0),
+  uClipY = TSL.uniform(-1e5);
 function mat(color, extra) {
   const o = Object.assign({ color, rough: 0.56, metal: 0.16, wear: 0.25, boot: 0 }, extra),
     wear = o.wear,
@@ -15,70 +15,125 @@ function mat(color, extra) {
   delete o.rough;
   delete o.metal;
   delete o.boot;
-  const m = new THREE.MeshStandardMaterial(Object.assign(o, { roughness: rough, metalness: metal }));
-  m.onBeforeCompile = (sh) => {
-    "uZenith uHorizon uSunCol uCloudCol uSunDir uMoonDir uNight uCloud uOver uTime uFog uRip uHDR uUnder uLight uEye uMurk uMoon uPhase"
-      .split(" ")
-      .forEach((k) => (sh.uniforms[k] = U[k]));
-    Object.assign(sh.uniforms, { uBoatInv, uWet, uClipY, uWear: { value: wear }, uBoot: { value: boot } });
-    sh.vertexShader =
-      "uniform mat4 uBoatInv;\nvarying vec3 vWorld,vShip;\n" +
-      sh.vertexShader.replace(
-        "#include <worldpos_vertex>",
-        "#include <worldpos_vertex>\nvec4 wp4=modelMatrix*vec4(transformed,1.);vWorld=wp4.xyz;vShip=(uBoatInv*wp4).xyz;",
-      );
-    sh.fragmentShader =
-      "uniform float uWet,uClipY,uWear,uBoot;\nvarying vec3 vWorld,vShip;\n" +
-      SKY_GLSL +
-      "\n" +
-      sh.fragmentShader
-        .replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>
-      if(vWorld.y<uClipY)discard;                          /* nothing below the surface is mirrored */
-      float n1=texture2D(uRip,vShip.xy*vec2(.045,.11)+vShip.z*.013).b;
-      float n2=texture2D(uRip,vShip.xz*.19+vShip.y*.07).b;
-      float run=texture2D(uRip,vec2((vShip.x+vShip.z)*.61,vShip.y*.03)).b;
-      diffuseColor.rgb*=1.+uWear*((n1-.5)*.13+(n2-.5)*.07);
-      float rust=uWear*smoothstep(.7,1.,run)*smoothstep(.55,1.,n2)*(1.-smoothstep(.2,2.3,vShip.y))*.2;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3,.17,.09),clamp(rust,0.,.75));
-      float wx1=max(fwidth(vShip.x),1e-4), wy1=max(fwidth(vShip.y),1e-4);   /* plate seams, fading with distance */
-      float sx=(1.-smoothstep(.012,.012+wx1*1.4,abs(fract(vShip.x/2.4+.5)-.5)*2.4))*clamp(.05/wx1,0.,1.);
-      float sy=(1.-smoothstep(.01,.01+wy1*1.4,abs(fract(vShip.y/.92+.5)-.5)*.92))*clamp(.04/wy1,0.,1.);
-      diffuseColor.rgb*=1.-.17*uWear*max(sx,sy);
-      float salt=exp(-pow((vShip.y-.85-(n2-.5)*.3)/.13,2.));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.64,.62),salt*uWear*(.04+.14*n1));
-      float wet=clamp(1.-smoothstep(.25,.9+uWet*1.4,vShip.y+(n1-.5)*.3)+uWet*.75,0.,1.);
-      diffuseColor.rgb*=1.-.24*wet;
-      if(uBoot>0.&&vShip.y<.05)diffuseColor.rgb*=vec3(.3,.33,.36);      /* dark paint below the waterline */`,
-        )
-        .replace(
-          "#include <roughnessmap_fragment>",
-          `#include <roughnessmap_fragment>
-      roughnessFactor=clamp(mix(roughnessFactor+(n2-.5)*.08*uWear,.2,wet),.06,1.);`,
-        )
-        .replace(
-          "#include <tonemapping_fragment>",
-          `{
-      vec3 Nw=inverseTransformDirection(normal,viewMatrix), Vw=normalize(cameraPosition-vWorld), Rw=reflect(-Vw,Nw);
-      float gloss=1.-roughnessFactor;
-      vec3 env=Rw.y>0.?sky(normalize(vec3(Rw.x,max(Rw.y,.02),Rw.z))):mix(uHorizon*.42,vec3(.015,.06,.08),min(-Rw.y*3.,1.));
-      env=mix(mix(uHorizon,uZenith,.4),min(env,vec3(3.)),gloss);
-      float F=.04+.96*pow(1.-max(dot(Nw,Vw),0.),5.);
-      if(uUnder<.5)gl_FragColor.rgb+=env*(F*gloss*gloss*.95+.035*gloss);
-      else{
-        float k1=texture2D(uRip,vWorld.xz*.045+vec2(uTime*.021,uTime*.013)).b, k2=texture2D(uRip,vWorld.zx*.057-vec2(uTime*.017,0.)).b;
-        float net=pow(1.-min(abs(k1-k2)*2.4,1.),5.)*max(Nw.y,0.)*exp(min(vWorld.y,0.)*.045)*uLight*(1.-uOver);   /* sunlight focused by the waves */
-        vec3 c=gl_FragColor.rgb*sunlit(vWorld.y)*(1.15+net*2.4);
-        c+=waterGlow(Nw,vWorld.y)*diffuseColor.rgb*.75+waterGlow(Rw,vWorld.y)*F*gloss*.5;
-        gl_FragColor.rgb=mix(waterGlow(-Vw,cameraPosition.y),c,exp(-length(cameraPosition-vWorld)*uMurk));
-      }
-    }
-    #include <tonemapping_fragment>`,
-        )
-        .replace("#include <fog_fragment>", "if(uUnder<.5){\n#include <fog_fragment>\n}");
-  };
+  const m = new THREE.MeshStandardNodeMaterial(Object.assign(o, { roughness: rough, metalness: metal }));
+  m.fog = false; /* mixed in below, so that it can be left out under water */
+  weather(m, wear, boot);
   return m;
+}
+/* paint that has been to sea: blotches, rust, plate seams, salt, wet, and what the sky and water do to it */
+function weather(m, wear, boot) {
+  const {
+    Fn,
+    Discard,
+    float,
+    vec2,
+    vec3,
+    vec4,
+    abs,
+    max,
+    min,
+    mix,
+    dot,
+    pow,
+    exp,
+    fract,
+    fwidth,
+    clamp,
+    length,
+    normalize,
+    reflect,
+    select,
+    smoothstep,
+    step,
+    texture,
+    reference,
+  } = TSL;
+  const {
+    positionWorld,
+    positionView,
+    normalWorld,
+    cameraPosition,
+    materialColor,
+    materialRoughness,
+    diffuseColor,
+    roughness,
+    output,
+  } = TSL;
+  const one = float(1),
+    ship = uBoatInv.mul(vec4(positionWorld, 1)).xyz;
+  const n1 = texture(ripples, ship.xy.mul(vec2(0.045, 0.11)).add(ship.z.mul(0.013))).b,
+    n2 = texture(ripples, ship.xz.mul(0.19).add(ship.y.mul(0.07))).b;
+  const wet = clamp(
+    one.sub(smoothstep(0.25, uWet.mul(1.4).add(0.9), ship.y.add(n1.sub(0.5).mul(0.3)))).add(uWet.mul(0.75)),
+    0,
+    1,
+  );
+  m.colorNode = Fn(() => {
+    Discard(positionWorld.y.lessThan(uClipY)); /* nothing below the surface is mirrored */
+    const run = texture(ripples, vec2(ship.x.add(ship.z).mul(0.61), ship.y.mul(0.03))).b;
+    let c = materialColor.mul(n1.sub(0.5).mul(0.13).add(n2.sub(0.5).mul(0.07)).mul(wear).add(1));
+    const rust = smoothstep(0.7, 1, run)
+      .mul(smoothstep(0.55, 1, n2))
+      .mul(one.sub(smoothstep(0.2, 2.3, ship.y)))
+      .mul(wear * 0.2);
+    c = mix(c, vec3(0.3, 0.17, 0.09), clamp(rust, 0, 0.75));
+    const wx1 = max(fwidth(ship.x), 1e-4),
+      wy1 = max(fwidth(ship.y), 1e-4); /* plate seams, fading with distance */
+    const seam = (v, gap, thick, w, far) =>
+      one
+        .sub(
+          smoothstep(float(thick), w.mul(1.4).add(thick), abs(fract(v.div(gap).add(0.5)).sub(0.5)).mul(gap)),
+        )
+        .mul(clamp(float(far).div(w), 0, 1));
+    const seams = max(seam(ship.x, 2.4, 0.012, wx1, 0.05), seam(ship.y, 0.92, 0.01, wy1, 0.04));
+    c = c.mul(one.sub(seams.mul(0.17 * wear)));
+    const salt = exp(pow(abs(ship.y.sub(0.85).sub(n2.sub(0.5).mul(0.3)).div(0.13)), 2).negate());
+    c = mix(c, vec3(0.62, 0.64, 0.62), salt.mul(wear).mul(n1.mul(0.14).add(0.04)));
+    c = c.mul(one.sub(wet.mul(0.24)));
+    if (boot > 0) c = mix(c.mul(vec3(0.3, 0.33, 0.36)), c, step(0.05, ship.y)); /* dark below the waterline */
+    return c;
+  })();
+  m.roughnessNode = clamp(mix(materialRoughness.add(n2.sub(0.5).mul(0.08 * wear)), float(0.2), wet), 0.06, 1);
+  m.outputNode = Fn(() => {
+    const Nw = normalWorld,
+      Vw = normalize(cameraPosition.sub(positionWorld)),
+      Rw = reflect(Vw.negate(), Nw);
+    const gloss = one.sub(roughness),
+      F = pow(one.sub(max(dot(Nw, Vw), 0)), 5)
+        .mul(0.96)
+        .add(0.04);
+    /* in air: the sky's reflection, then haze */
+    const mirrored = select(
+      Rw.y.greaterThan(0),
+      skyColour(normalize(vec3(Rw.x, max(Rw.y, 0.02), Rw.z))),
+      mix(U.uHorizon.mul(0.42), vec3(0.015, 0.06, 0.08), min(Rw.y.mul(-3), 1)),
+    );
+    const env = mix(mix(U.uHorizon, U.uZenith, 0.4), min(mirrored, vec3(3)), gloss);
+    let air = output.rgb.add(env.mul(F.mul(gloss).mul(gloss).mul(0.95).add(gloss.mul(0.035))));
+    const thick = reference("density", "float", scene.fog).mul(positionView.z.negate());
+    air = mix(air, reference("color", "color", scene.fog), one.sub(exp(thick.mul(thick).negate())));
+    /* in water: dimmed with depth, sunlight focused by the waves, then the murk in between */
+    const k1 = texture(
+        ripples,
+        positionWorld.xz.mul(0.045).add(vec2(U.uTime.mul(0.021), U.uTime.mul(0.013))),
+      ).b,
+      k2 = texture(ripples, positionWorld.zx.mul(0.057).sub(vec2(U.uTime.mul(0.017), 0))).b;
+    const net = pow(one.sub(min(abs(k1.sub(k2)).mul(2.4), 1)), 5)
+      .mul(max(Nw.y, 0))
+      .mul(exp(min(positionWorld.y, 0).mul(0.045)))
+      .mul(U.uLight)
+      .mul(one.sub(U.uOver));
+    let sea = output.rgb.mul(sunlit(positionWorld.y)).mul(net.mul(2.4).add(1.15));
+    sea = sea
+      .add(waterGlow(Nw, positionWorld.y).mul(diffuseColor.rgb).mul(0.75))
+      .add(waterGlow(Rw, positionWorld.y).mul(F).mul(gloss).mul(0.5));
+    sea = mix(
+      waterGlow(Vw.negate(), cameraPosition.y),
+      sea,
+      exp(length(cameraPosition.sub(positionWorld)).mul(U.uMurk).negate()),
+    );
+    return vec4(mix(air, sea, U.uUnder), output.a);
+  })();
 }
 const M = {
   hull: mat(0x727c82, { side: THREE.DoubleSide, wear: 0.85, rough: 0.64, metal: 0.14, boot: 1 }),

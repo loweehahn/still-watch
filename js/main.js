@@ -132,7 +132,7 @@ function frame(now) {
       .copy(l.tint)
       .multiplyScalar(0.22 + lit * (hdr ? 2.2 : 0.78)); /* dull glass when off */
   });
-  deckLight.intensity = lit * 1.3;
+  deckLight.intensity = lit * 1.3 * Math.PI * 0.6;
 
   /* spray torn off the bow wave and the churn astern */
   const u = clamp(speed / 14, 0, 1) * topside,
@@ -345,11 +345,13 @@ function setPaused(v) {
   $("paused").hidden = !v;
   if (v) {
     cancelAnimationFrame(raf);
+    renderer._animation.stop(); /* three.js 0.188 keeps a frame loop of its own, which would run on */
     if (snd.ctx) snd.ctx.suspend();
     save();
     return;
   }
   last = performance.now();
+  renderer._animation.start();
   if (snd.ctx && (snd.on || snd.music)) snd.ctx.resume();
   raf = requestAnimationFrame(frame);
   refreshLive();

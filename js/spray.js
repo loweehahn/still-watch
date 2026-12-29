@@ -1,18 +1,24 @@
 "use strict";
 /* ---------- spray, smoke, rain ---------- */
+/* how wide a sprite must be to cover what a dot of this size does, whatever the lens */
+function spanOf(size) {
+  return TSL.float(size).div(TSL.cameraProjectionMatrix.element(1).element(1));
+}
 function particles(n, color, size) {
-  const g = new THREE.BufferGeometry(),
-    pos = new Float32Array(n * 3).fill(-999);
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const m = new THREE.PointsMaterial({
+  const pos = new Float32Array(n * 3).fill(-999),
+    attr = new THREE.InstancedBufferAttribute(pos, 3);
+  attr.setUsage(THREE.DynamicDrawUsage);
+  const m = new THREE.SpriteNodeMaterial({
     map: soft,
     color,
-    size,
     transparent: true,
     opacity: 0.6,
     depthWrite: false,
   });
-  const pts = new THREE.Points(g, m);
+  m.positionNode = TSL.instancedDynamicBufferAttribute(attr, "vec3");
+  m.scaleNode = spanOf(size);
+  const pts = new THREE.Sprite(m);
+  pts.count = n;
   pts.frustumCulled = false;
   scene.add(pts);
   const list = Array.from({ length: n }, () => ({ life: 0, v: V3(0, 0, 0), p: V3(0, -999, 0) }));
@@ -39,7 +45,7 @@ function particles(n, color, size) {
         pos[i * 3 + 1] = q.p.y;
         pos[i * 3 + 2] = q.p.z;
       }
-      g.attributes.position.needsUpdate = true;
+      attr.needsUpdate = true;
     },
   };
 }
@@ -158,63 +164,121 @@ function water(n, o) {
   const aPos = attr("iPos", 3),
     aVel = attr("iVel", 3),
     aData = attr("iData", 4);
-  const mat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({}, U, {
-      uAtlas: { value: waterAtlas },
-      uAlpha: { value: o.alpha },
-      uStreak: { value: o.streak },
-      uGrow: { value: o.grow },
-      uTear: { value: o.tear },
-    }),
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `
-    attribute vec3 iPos,iVel;attribute vec4 iData;       /* age 0..1, size, seed, sea height below */
-    uniform float uStreak,uGrow,uTear;
-    varying vec2 vUv,vLocal;varying vec3 vRay;varying float vAge,vThin,vAbove,vDist,vShade;
-    void main(){
-      float age=iData.x, seed=iData.z;
-      vShade=.82+.36*fract(seed*13.7);
-      vec4 mv=viewMatrix*vec4(iPos,1.);
-      float depth=max(-mv.z,.1);
-      float size=iData.y*(1.+uGrow*age), least=depth*.0016;
-      float thin=min(1.,size/least);size=max(size,least);
-      vec2 vv=(viewMatrix*vec4(iVel,0.)).xy;float speed=length(vv);
-      vec2 dir;float stretch=0.;
-      if(uStreak>0.&&speed>.05){dir=vv/speed;stretch=min(speed*uStreak,size*7.);}
-      else{float a=seed*6.283+age*(seed-.5)*1.6;dir=vec2(cos(a),sin(a));}
-      vec2 side=vec2(dir.y,-dir.x);
-      vec2 off=side*position.x*size+dir*position.y*(size+stretch);
-      vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
-      vec3 up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-      vec3 world=iPos+right*off.x+up*off.y;
-      float cell=floor(uTear>=0.?uTear+step(.55,seed)*step(uTear,.5):3.);
-      vec2 flip=vec2(fract(seed*7.)>.5?1.:-1.,1.);
-      vUv=(vec2(mod(cell,2.),floor(cell/2.))+.5+position.xy*flip*.98)*.5;
-      vLocal=position.xy;vRay=world-cameraPosition;vAge=age;
-      vThin=thin*(size+stretch*.35)/(size+stretch)*smoothstep(1.2,7.,depth)*(uTear<0.?.35+.65*smoothstep(6.,24.,depth):1.);
-      vAbove=world.y-iData.w;vDist=depth;
-      gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
-    }`,
-    fragmentShader: `
-    uniform sampler2D uAtlas;uniform float uAlpha,uDay,uOver,uFog,uNight;uniform vec3 uHorizon,uZenith,uSunCol,uSunDir;
-    varying vec2 vUv,vLocal;varying vec3 vRay;varying float vAge,vThin,vAbove,vDist,vShade;
-    void main(){
-      float t=texture2D(uAtlas,vUv).r;
-      float tear=.08+vAge*vAge*.5;                                /* thin parts vanish first */
-      float a=smoothstep(tear,tear+.3,t)*(1.-smoothstep(.65,1.,vAge))*smoothstep(0.,.06,vAge+.02);
-      a*=uAlpha*vThin*smoothstep(-.35,.3,vAbove);
-      if(a<.012)discard;
-      vec3 ray=normalize(vRay);
-      float clear=1.-uOver*.8, up=smoothstep(-.06,.12,uSunDir.y);
-      vec3 sky=mix(uHorizon,uZenith,.3);
-      vec3 col=sky*.74+.04+.13*uDay;
-      col+=uSunCol*clear*up*(.2+.85*pow(max(dot(ray,uSunDir),0.),7.));   /* glows when the sun is behind it */
-      col*=vShade*(.66+.46*t+.16*vLocal.y);              /* broken light through the water */                              /* denser and brighter at the heart */
-      col=mix(col,uHorizon,1.-exp(-pow(vDist*uFog,1.6)));
-      gl_FragColor=vec4(min(col,vec3(.98)),a);
-    }`,
-  });
+  const mat = new THREE.NodeMaterial();
+  Object.assign(mat, { transparent: true, depthWrite: false, fog: false });
+  const vUv = TSL.varyingProperty("vec2", "wUv"),
+    vLocal = TSL.varyingProperty("vec2", "wLocal"),
+    vRay = TSL.varyingProperty("vec3", "wRay"),
+    vAge = TSL.varyingProperty("float", "wAge"),
+    vThin = TSL.varyingProperty("float", "wThin"),
+    vAbove = TSL.varyingProperty("float", "wAbove"),
+    vDist = TSL.varyingProperty("float", "wDist"),
+    vShade = TSL.varyingProperty("float", "wShade");
+  mat.vertexNode = TSL.Fn(() => {
+    const {
+      float,
+      vec2,
+      vec4,
+      attribute,
+      abs,
+      max,
+      min,
+      mod,
+      floor,
+      fract,
+      step,
+      length,
+      sin,
+      cos,
+      select,
+      smoothstep,
+      positionGeometry,
+      cameraViewMatrix,
+      cameraWorldMatrix,
+      cameraProjectionMatrix,
+      cameraPosition,
+    } = TSL;
+    const iPos = attribute("iPos", "vec3"),
+      iVel = attribute("iVel", "vec3"),
+      iData = attribute("iData", "vec4"); /* age 0..1, size, seed, sea height below */
+    const age = iData.x,
+      seed = iData.z,
+      corner = positionGeometry.xy;
+    const mv = cameraViewMatrix.mul(vec4(iPos, 1)),
+      depth = max(mv.z.negate(), 0.1);
+    const flown = iData.y.mul(age.mul(o.grow).add(1)),
+      least = depth.mul(0.0016),
+      thin = min(flown.div(least), 1),
+      size = max(flown, least);
+    const vv = cameraViewMatrix.mul(vec4(iVel, 0)).xy,
+      speed = length(vv),
+      a = seed.mul(6.283).add(age.mul(seed.sub(0.5)).mul(1.6));
+    const streaking = o.streak > 0 ? speed.greaterThan(0.05) : float(0).greaterThan(1),
+      dir = select(streaking, vv.div(max(speed, 0.05)), vec2(cos(a), sin(a))),
+      stretch = select(streaking, min(speed.mul(o.streak), size.mul(7)), float(0));
+    const side = vec2(dir.y, dir.x.negate()),
+      off = side
+        .mul(corner.x)
+        .mul(size)
+        .add(dir.mul(corner.y).mul(size.add(stretch)));
+    const view = vec4(mv.x.add(off.x), mv.y.add(off.y), mv.z, 1),
+      world = cameraWorldMatrix.mul(view).xyz;
+    const cell = o.tear >= 0 ? float(o.tear).add(step(0.55, seed).mul(o.tear <= 0.5 ? 1 : 0)) : float(3);
+    const flip = vec2(select(fract(seed.mul(7)).greaterThan(0.5), float(1), float(-1)), 1);
+    vUv.assign(
+      vec2(mod(cell, 2), floor(cell.div(2)))
+        .add(0.5)
+        .add(corner.mul(flip).mul(0.98))
+        .mul(0.5),
+    );
+    vLocal.assign(corner);
+    vRay.assign(world.sub(cameraPosition));
+    vAge.assign(age);
+    const near = o.tear < 0 ? smoothstep(6, 24, depth).mul(0.65).add(0.35) : float(1);
+    vThin.assign(
+      thin
+        .mul(size.add(stretch.mul(0.35)))
+        .div(size.add(stretch))
+        .mul(smoothstep(1.2, 7, depth))
+        .mul(near),
+    );
+    vAbove.assign(world.y.sub(iData.w));
+    vDist.assign(depth);
+    vShade.assign(fract(seed.mul(13.7)).mul(0.36).add(0.82));
+    return cameraProjectionMatrix.mul(view);
+  })();
+  mat.fragmentNode = TSL.Fn(() => {
+    const { float, vec3, vec4, max, min, mix, dot, pow, exp, normalize, smoothstep, texture, Discard } = TSL;
+    const one = float(1),
+      t = texture(waterAtlas, vUv).r,
+      tear = vAge.mul(vAge).mul(0.5).add(0.08); /* thin parts vanish first */
+    const a = smoothstep(tear, tear.add(0.3), t)
+      .mul(one.sub(smoothstep(0.65, 1, vAge)))
+      .mul(smoothstep(0, 0.06, vAge.add(0.02)))
+      .mul(o.alpha)
+      .mul(vThin)
+      .mul(smoothstep(-0.35, 0.3, vAbove));
+    Discard(a.lessThan(0.012));
+    const ray = normalize(vRay),
+      clear = one.sub(U.uOver.mul(0.8)),
+      up = smoothstep(-0.06, 0.12, U.uSunDir.y);
+    let col = mix(U.uHorizon, U.uZenith, 0.3).mul(0.74).add(U.uDay.mul(0.13).add(0.04));
+    col = col.add(
+      U.uSunCol
+        .mul(clear)
+        .mul(up)
+        .mul(
+          pow(max(dot(ray, U.uSunDir), 0), 7)
+            .mul(0.85)
+            .add(0.2),
+        ) /* glows against the sun */,
+    );
+    col = col.mul(
+      vShade.mul(t.mul(0.46).add(vLocal.y.mul(0.16)).add(0.66)),
+    ); /* broken light through the water */
+    col = mix(col, U.uHorizon, one.sub(exp(pow(vDist.mul(U.uFog), 1.6).negate())));
+    return vec4(min(col, vec3(0.98)), a);
+  })();
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = 3;
@@ -352,29 +416,61 @@ const deck = (function () {
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   g.setAttribute("wet", new THREE.BufferAttribute(wet, 2));
   g.setIndex(idx);
-  const m = new THREE.ShaderMaterial({
-    uniforms: U,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: `attribute vec2 wet;varying vec2 vWet,vAt;varying float vDist;
-    void main(){vWet=wet;vAt=position.xz;vec4 mv=modelViewMatrix*vec4(position,1.);vDist=length(mv.xyz);gl_Position=projectionMatrix*mv;}`,
-    fragmentShader: `uniform sampler2D uFoam;uniform vec3 uHorizon,uZenith,uSunCol;uniform float uTime,uDay,uFog;
-    varying vec2 vWet,vAt;varying float vDist;
-    void main(){
-      vec4 a=texture2D(uFoam,(vAt+vec2(uTime*3.2,0.))/8.), b=texture2D(uFoam,(vAt.yx*1.7+vec2(0.,uTime*5.))/16.);
-      float pattern=a.r*.55+b.r*.25+b.b*.2;
-      float froth=smoothstep(1.-vWet.y,1.-vWet.y+.3,pattern)*smoothstep(.02,.2,vWet.y);
-      float body=smoothstep(.015,.35,vWet.x);
-      vec3 water=mix(uHorizon,uZenith,.6)*.35+vec3(.02,.12,.13)*uDay;
-      vec3 white=mix(uHorizon,uZenith,.35)*.62+uSunCol*.3*uDay+.05+.12*uDay;
-      vec3 col=mix(water+a.g*.08*uDay,min(white,vec3(.95))*(.75+.25*a.b),froth);
-      float alpha=max(body*(.45+.3*a.g),froth*.92);
-      if(alpha<.02)discard;
-      col=mix(col,uHorizon,1.-exp(-pow(vDist*uFog,1.6)));
-      gl_FragColor=vec4(col,alpha);
-    }`,
-  });
+  const m = new THREE.NodeMaterial();
+  Object.assign(m, { transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  m.fragmentNode = TSL.Fn(() => {
+    const {
+      float,
+      vec2,
+      vec3,
+      vec4,
+      max,
+      min,
+      mix,
+      pow,
+      exp,
+      length,
+      smoothstep,
+      texture,
+      attribute,
+      varying,
+      positionGeometry,
+      positionView,
+      Discard,
+    } = TSL;
+    const one = float(1),
+      wetness = varying(attribute("wet", "vec2")),
+      at = positionGeometry.xz;
+    const a = texture(texFoam, at.add(vec2(U.uTime.mul(3.2), 0)).div(8)),
+      b = texture(
+        texFoam,
+        at.yx
+          .mul(1.7)
+          .add(vec2(0, U.uTime.mul(5)))
+          .div(16),
+      );
+    const pattern = a.r.mul(0.55).add(b.r.mul(0.25)).add(b.b.mul(0.2));
+    const froth = smoothstep(one.sub(wetness.y), one.sub(wetness.y).add(0.3), pattern).mul(
+      smoothstep(0.02, 0.2, wetness.y),
+    );
+    const body = smoothstep(0.015, 0.35, wetness.x);
+    const water = mix(U.uHorizon, U.uZenith, 0.6)
+        .mul(0.35)
+        .add(vec3(0.02, 0.12, 0.13).mul(U.uDay)),
+      white = mix(U.uHorizon, U.uZenith, 0.35)
+        .mul(0.62)
+        .add(U.uSunCol.mul(0.3).mul(U.uDay))
+        .add(U.uDay.mul(0.12).add(0.05));
+    let col = mix(
+      water.add(a.g.mul(0.08).mul(U.uDay)),
+      min(white, vec3(0.95)).mul(a.b.mul(0.25).add(0.75)),
+      froth,
+    );
+    const alpha = max(body.mul(a.g.mul(0.3).add(0.45)), froth.mul(0.92));
+    Discard(alpha.lessThan(0.02));
+    col = mix(col, U.uHorizon, one.sub(exp(pow(length(positionView).mul(U.uFog), 1.6).negate())));
+    return vec4(col, alpha);
+  })();
   const sheet = new THREE.Mesh(g, m);
   sheet.frustumCulled = false;
   sheet.renderOrder = 2;

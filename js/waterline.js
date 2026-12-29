@@ -26,6 +26,7 @@ function readLens() {
 /* show the world as seen from one side of the surface */
 function setSide(under) {
   U.uUnder.value = under ? 1 : 0;
+  skySide(under);
   sea3.show(under);
   [droplets, sheets, mist].forEach((w) => {
     w.mesh.visible = !under;

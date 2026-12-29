@@ -226,7 +226,7 @@ function stepDive(dt) {
   ); /* direct sunlight scatters away, leaving a soft glow from above */
   sun.intensity *= shade;
   fill.intensity *= shade;
-  amb.intensity += (1 - shade) * 0.8;
+  amb.intensity += (1 - shade) * 0.8 * Math.PI;
   sinkY = DRAFT - sub.d;
   topside = 1 - smooth(8, 11.5, sub.d);
   const deep = smooth(17, 24, sub.d),

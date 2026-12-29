@@ -42,163 +42,308 @@ function rippleTexture() {
 const ripples = rippleTexture();
 
 /* ---------- shared sky ---------- */
+const TSL = THREE.TSL;
+/* a stand-in until there is a mirror picture to show */
+const blankPicture = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType }).texture;
+const num = (v) => TSL.uniform(v);
 const U = {
-  uZenith: { value: C(0) },
-  uHorizon: { value: C(0) },
-  uSunCol: { value: C(0) },
-  uCloudCol: { value: C(0) },
-  uSunDir: { value: V3(0, 1, 0) },
-  uMoonDir: { value: V3(0, -1, 0) },
-  uNight: { value: 0 },
-  uMoon: { value: 0 },
-  uPhase: { value: 0 },
-  uCloud: { value: 0.4 },
-  uOver: { value: 0 },
-  uFog: { value: 0.0006 },
-  uTime: { value: 0 },
-  uSea: { value: 1 },
-  uDist: { value: 0 },
-  uRun: { value: 0 },
-  uSpeed: { value: 0 },
-  uRain: { value: 0 },
-  uWaves: { value: waveUniform },
-  uRip: { value: ripples },
-  uDay: { value: 1 },
-  uUnder: { value: 0 },
-  uLight: { value: 1 },
-  uEye: { value: 1 },
-  uMurk: { value: 0.016 },
-  uTop: { value: 1 },
-  uMast: { value: 0 },
-  uSink: { value: 0 },
-  uHDR: { value: 1 },
-  uMirror: { value: null },
-  uMirrorMat: { value: new THREE.Matrix4() },
-  uMirrorOn: { value: 0 },
+  uZenith: num(C(0)),
+  uHorizon: num(C(0)),
+  uSunCol: num(C(0)),
+  uCloudCol: num(C(0)),
+  uSunDir: num(V3(0, 1, 0)),
+  uMoonDir: num(V3(0, -1, 0)),
+  uNight: num(0),
+  uMoon: num(0),
+  uPhase: num(0),
+  uCloud: num(0.4),
+  uOver: num(0),
+  uFog: num(0.0006),
+  uTime: num(0),
+  uSea: num(1),
+  uDist: num(0),
+  uRun: num(0),
+  uSpeed: num(0),
+  uRain: num(0),
+  uWaves: TSL.uniformArray(waveUniform, "vec4"),
+  uDay: num(1),
+  uUnder: num(0),
+  uLight: num(1),
+  uEye: num(1),
+  uMurk: num(0.016),
+  uTop: num(1),
+  uMast: num(0),
+  uSink: num(0),
+  uHDR: num(1),
+  uBreak: num(V3(999, 0, 0)),
+  uMirror: TSL.texture(blankPicture),
+  uMirrorMat: num(new THREE.Matrix4()),
+  uMirrorOn: num(0),
 };
-const SKY_GLSL = `
-uniform vec3 uZenith,uHorizon,uSunCol,uCloudCol,uSunDir,uMoonDir;
-uniform float uNight,uCloud,uOver,uTime,uFog,uHDR,uUnder,uLight,uEye,uMurk,uMoon,uPhase;
-uniform sampler2D uRip;
+/* The shaders are written in three.js's own shading language, which it turns into WGSL for WebGPU, or into
+   GLSL where the browser has no WebGPU. */
+
 /* daylight left at a depth: red goes first, blue last. uEye is the watcher's sight adjusting to the gloom */
-vec3 sunlit(float y){return exp(min(y,0.)*vec3(.085,.021,.0125))*uEye*mix(.3,1.,uLight);}
-vec3 waterGlow(vec3 d,float y){
-  vec3 top=mix(vec3(.008,.06,.105),vec3(.06,.52,.68)*(1.-uOver*.35),uLight);
-  float up=d.y*.5+.5;
-  vec3 r=uSunDir/1.333;r.y=sqrt(max(1.-dot(r.xz,r.xz),.02));
-  float toSun=max(dot(d,r),0.)*step(0.,uSunDir.y);
-  vec3 c=top*exp(min(y,0.)*vec3(.085,.021,.0125))*uEye*(.3+.95*up*up);
-  c+=vec3(.25,.75,.8)*sunlit(y)*(pow(toSun,5.)*.16+pow(toSun,40.)*.2)*(1.-uOver)*uLight;
-  return c+vec3(.001,.005,.011);
+function sunlit(y) {
+  const { float, vec3, exp, min, mix } = TSL;
+  return exp(min(float(y), 0).mul(vec3(0.085, 0.021, 0.0125)))
+    .mul(U.uEye)
+    .mul(mix(float(0.3), float(1), U.uLight));
 }
-float clouds(vec3 d){
-  vec2 p=d.xz/(d.y+.16);
-  float n=texture2D(uRip,p*.055+vec2(uTime*.0011,0.)).b*.55
-        +texture2D(uRip,p*.16+vec2(uTime*.0023,.31)).b*.3
-        +texture2D(uRip,p*.47+vec2(.7,uTime*.0031)).b*.15;
-  return smoothstep(.72-uCloud*.36,.86-uCloud*.2,n)*smoothstep(0.,.14,d.y);
+function waterGlow(d, y) {
+  const { float, vec3, exp, min, max, mix, dot, sqrt, step, pow } = TSL;
+  const top = mix(
+    vec3(0.008, 0.06, 0.105),
+    vec3(0.06, 0.52, 0.68).mul(float(1).sub(U.uOver.mul(0.35))),
+    U.uLight,
+  );
+  const up = d.y.mul(0.5).add(0.5);
+  const r0 = U.uSunDir.div(1.333),
+    r = vec3(r0.x, sqrt(max(float(1).sub(dot(r0.xz, r0.xz)), 0.02)), r0.z);
+  const toSun = max(dot(d, r), 0).mul(step(0, U.uSunDir.y));
+  return top
+    .mul(exp(min(float(y), 0).mul(vec3(0.085, 0.021, 0.0125))))
+    .mul(U.uEye)
+    .mul(up.mul(up).mul(0.95).add(0.3))
+    .add(
+      vec3(0.25, 0.75, 0.8)
+        .mul(sunlit(y))
+        .mul(pow(toSun, 5).mul(0.16).add(pow(toSun, 40).mul(0.2)))
+        .mul(float(1).sub(U.uOver))
+        .mul(U.uLight),
+    )
+    .add(vec3(0.001, 0.005, 0.011));
 }
-vec3 sky(vec3 d){
-  float h=max(d.y,0.);
-  vec3 col=mix(uHorizon,uZenith,pow(h,.55));
-  float s=max(dot(d,uSunDir),0.);
-  float clear=1.-uOver;
-  col+=uSunCol*(pow(s,6.)*.22+pow(s,80.)*.35)*clear*smoothstep(-.15,.05,uSunDir.y);
-  col+=uSunCol*smoothstep(.99955,.99975,s)*mix(2.2,9.,uHDR)*clear;
+function skyClouds(d) {
+  const { float, vec2, max, smoothstep, texture } = TSL;
+  const p = d.xz.div(max(d.y.add(0.16), 0.02)),
+    t = U.uTime,
+    rip = (uv) => texture(ripples, uv).b;
+  const n = rip(p.mul(0.055).add(vec2(t.mul(0.0011), 0)))
+    .mul(0.55)
+    .add(rip(p.mul(0.16).add(vec2(t.mul(0.0023), 0.31))).mul(0.3))
+    .add(rip(p.mul(0.47).add(vec2(float(0.7), t.mul(0.0031)))).mul(0.15));
+  return smoothstep(float(0.72).sub(U.uCloud.mul(0.36)), float(0.86).sub(U.uCloud.mul(0.2)), n).mul(
+    smoothstep(0, 0.14, d.y),
+  );
+}
+function skyColour(d) {
+  const {
+    float,
+    vec2,
+    vec3,
+    max,
+    min,
+    mix,
+    dot,
+    pow,
+    sin,
+    cos,
+    sqrt,
+    step,
+    clamp,
+    cross,
+    normalize,
+    smoothstep,
+    texture,
+  } = TSL;
+  const one = float(1);
+  let col = mix(U.uHorizon, U.uZenith, pow(max(d.y, 0), 0.55));
+  const s = max(dot(d, U.uSunDir), 0),
+    clear = one.sub(U.uOver);
+  col = col.add(
+    U.uSunCol
+      .mul(pow(s, 6).mul(0.22).add(pow(s, 80).mul(0.35)))
+      .mul(clear)
+      .mul(smoothstep(-0.15, 0.05, U.uSunDir.y)),
+  );
+  col = col.add(
+    U.uSunCol
+      .mul(smoothstep(0.99955, 0.99975, s))
+      .mul(mix(float(2.2), float(9), U.uHDR))
+      .mul(clear),
+  );
   /* the moon, lit from the side its phase calls for, with its grey seas */
-  float m=max(dot(d,uMoonDir),0.), turn=uPhase*6.2831853, full=.5-.5*cos(turn);
-  float up=smoothstep(-.02,.03,uMoonDir.y), seen=mix(.35,1.,uNight)*clear*up;
-  col+=vec3(.75,.82,.92)*(pow(m,300.)*.22+pow(m,24.)*.04)*full*full*uNight*clear*up;
-  vec3 mx=normalize(cross(uMoonDir,vec3(0.,1.,0.))), my=cross(mx,uMoonDir);
-  vec2 q=vec2(dot(d,mx),dot(d,my))/.022;
-  float r2=dot(q,q), seas=texture2D(uRip,q*.13+.37).b;
-  if(m>.9&&r2<1.){
-    vec3 n=vec3(q,sqrt(1.-r2));
-    float face=smoothstep(-.04,.14,dot(n,vec3(sin(turn),0.,-cos(turn))));
-    vec3 disc=vec3(.86,.89,.93)*(1.-.4*smoothstep(.45,.72,seas))*(.75+.25*n.z)*mix(1.,1.6,uHDR*uNight);
-    float edge=1.-smoothstep(.86,1.,r2);
-    col+=vec3(.012,.016,.026)*(1.-face)*edge*seen*uNight;      /* the dark side, just to be made out */
-    col=mix(col,disc,face*edge*seen);
-  }
-  float c=clouds(d);
-  float toward=clouds(normalize(d+(uSunDir-d)*.07));      /* cloud between here and the sun */
-  float rim=clamp(c-toward,0.,1.);
-  vec3 cc=uCloudCol*(1.06-.3*toward*(1.-uOver*.6))+uSunCol*(rim*.4+pow(s,5.)*.45*(1.-c*.45)+pow(s,24.)*rim*1.6*uHDR)*clear;
-  cc+=vec3(.22,.27,.36)*pow(m,14.)*(1.-c*.6)*uMoon*uNight;    /* silver round the cloud by the moon */
-  col=mix(col,cc,c*.9);
-  return col;
-}`;
+  const m = max(dot(d, U.uMoonDir), 0),
+    turn = U.uPhase.mul(6.2831853),
+    full = float(0.5).sub(cos(turn).mul(0.5));
+  const up = smoothstep(-0.02, 0.03, U.uMoonDir.y),
+    seen = mix(float(0.35), one, U.uNight).mul(clear).mul(up);
+  col = col.add(
+    vec3(0.75, 0.82, 0.92)
+      .mul(pow(m, 300).mul(0.22).add(pow(m, 24).mul(0.04)))
+      .mul(full.mul(full))
+      .mul(U.uNight)
+      .mul(clear)
+      .mul(up),
+  );
+  const mx = normalize(cross(U.uMoonDir, vec3(0, 1, 0))),
+    my = cross(mx, U.uMoonDir);
+  const q = vec2(dot(d, mx), dot(d, my)).div(0.022),
+    r2 = dot(q, q),
+    seas = texture(ripples, q.mul(0.13).add(0.37)).b;
+  const inside = step(0.9, m).mul(step(r2, 1)),
+    nz = sqrt(max(one.sub(r2), 0)),
+    face = smoothstep(-0.04, 0.14, dot(vec3(q, nz), vec3(sin(turn), 0, cos(turn).negate())));
+  const disc = vec3(0.86, 0.89, 0.93)
+    .mul(one.sub(smoothstep(0.45, 0.72, seas).mul(0.4)))
+    .mul(nz.mul(0.25).add(0.75))
+    .mul(mix(one, float(1.6), U.uHDR.mul(U.uNight)));
+  const edge = one.sub(smoothstep(0.86, 1, r2)).mul(inside);
+  col = col.add(
+    vec3(0.012, 0.016, 0.026).mul(one.sub(face)).mul(edge).mul(seen).mul(U.uNight),
+  ); /* the dark side */
+  col = mix(col, disc, face.mul(edge).mul(seen));
+  const c = skyClouds(d);
+  const toward = skyClouds(normalize(d.add(U.uSunDir.sub(d).mul(0.07)))); /* cloud between here and the sun */
+  const rim = clamp(c.sub(toward), 0, 1);
+  let cc = U.uCloudCol.mul(float(1.06).sub(toward.mul(0.3).mul(one.sub(U.uOver.mul(0.6))))).add(
+    U.uSunCol
+      .mul(
+        rim
+          .mul(0.4)
+          .add(
+            pow(s, 5)
+              .mul(0.45)
+              .mul(one.sub(c.mul(0.45))),
+          )
+          .add(pow(s, 24).mul(rim).mul(1.6).mul(U.uHDR)),
+      )
+      .mul(clear),
+  );
+  /* silver round the cloud by the moon */
+  cc = cc.add(
+    vec3(0.22, 0.27, 0.36)
+      .mul(pow(m, 14))
+      .mul(one.sub(c.mul(0.6)))
+      .mul(U.uMoon)
+      .mul(U.uNight),
+  );
+  return mix(col, cc, c.mul(0.9));
+}
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x88a0ad, 0.0006);
 const camera = new THREE.PerspectiveCamera(52, 1, 0.3, 6000);
 
-const dome = new THREE.Mesh(
-  new THREE.SphereGeometry(4000, 48, 24),
-  new THREE.ShaderMaterial({
-    uniforms: U,
-    side: THREE.BackSide,
-    depthWrite: false,
-    vertexShader: `varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:
-      SKY_GLSL +
-      `
-  varying vec3 vDir;
-  float hash(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
-  void main(){
-    vec3 d=normalize(vDir);
-    if(uUnder>.5){gl_FragColor=vec4(waterGlow(d,cameraPosition.y),1.);return;}
-    vec3 col=sky(d);
-    vec3 cell=floor(d*260.);
-    float st=step(.9965,hash(cell));
-    float tw=.6+.4*sin(uTime*${beat(2)}+hash(cell+1.)*40.);
-    col+=st*tw*uNight*(1.-.7*uMoon)*step(dot(d,uMoonDir),.99975)*(1.-uOver)*(1.-clouds(d))*smoothstep(.02,.2,d.y)*.8;
-    col=mix(col,uHorizon,clamp(uFog*90.-.1,0.,1.)*(1.-smoothstep(0.,.5,d.y)));
-    gl_FragColor=vec4(col,1.);
-  }`,
-  }),
-);
+/* the sky and the sea each come in two materials, one for each side of the surface */
+function skinned(colour, extra) {
+  const m = new THREE.NodeMaterial();
+  Object.assign(m, { fog: false }, extra);
+  m.fragmentNode = TSL.Fn(colour)();
+  return m;
+}
+const domeAbove = skinned(
+    () => {
+      const {
+        float,
+        vec3,
+        vec4,
+        floor,
+        fract,
+        sin,
+        dot,
+        step,
+        mix,
+        clamp,
+        normalize,
+        smoothstep,
+        positionGeometry,
+      } = TSL;
+      const d = normalize(positionGeometry);
+      const hash = (p) => fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
+      const cell = floor(d.mul(260));
+      const tw = sin(U.uTime.mul(+beat(2)).add(hash(cell.add(1)).mul(40)))
+        .mul(0.4)
+        .add(0.6);
+      const star = step(0.9965, hash(cell))
+        .mul(tw)
+        .mul(U.uNight)
+        .mul(float(1).sub(U.uMoon.mul(0.7)))
+        .mul(step(dot(d, U.uMoonDir), 0.99975))
+        .mul(float(1).sub(U.uOver))
+        .mul(float(1).sub(skyClouds(d)))
+        .mul(smoothstep(0.02, 0.2, d.y))
+        .mul(0.8);
+      const haze = clamp(U.uFog.mul(90).sub(0.1), 0, 1).mul(float(1).sub(smoothstep(0, 0.5, d.y)));
+      return vec4(mix(skyColour(d).add(star), U.uHorizon, haze), 1);
+    },
+    { side: THREE.BackSide, depthWrite: false },
+  ),
+  domeBelow = skinned(
+    () => TSL.vec4(waterGlow(TSL.normalize(TSL.positionGeometry), TSL.cameraPosition.y), 1),
+    { side: THREE.BackSide, depthWrite: false },
+  );
+const dome = new THREE.Mesh(new THREE.SphereGeometry(4000, 48, 24), domeAbove);
 dome.frustumCulled = false;
 scene.add(dome);
 
 /* ---------- ocean ---------- */
-Object.assign(U, {
-  uDispA: { value: texDisp },
-  uNrmA: { value: texNrmA },
-  uNrmB: { value: texNrmB },
-  uFoam: { value: texFoam },
-  uBreak: { value: new THREE.Vector3(999, 0, 0) },
-});
-/* shared by both ocean shaders: hull outline and the waves the boat makes */
-const WAKE_GLSL = `
-uniform vec4 uWaves[3];
-uniform float uSea,uDist,uSpeed,uTop,uMast;
-uniform vec3 uBreak;
-float sq(float a){return a*a;}
-float breakD(vec2 p){return p.x-(uBreak.x-.004*p.y*p.y+1.6*sin(p.y*.23+uBreak.z)+.7*sin(p.y*.61+uBreak.z*2.));}
-float breakH(vec2 p){
-  if(uBreak.y<.001)return 0.;
-  float d=breakD(p),w=d<0.?3.4:9.;
-  return uBreak.y*(.8+.2*sin(p.y*.17+uBreak.z*3.))*exp(-d*d/(w*w))*exp(-p.y*p.y/2500.);
+/* hull outline and the waves the boat makes */
+const sq = (a) => a.mul(a);
+function breakOffsetNode(p) {
+  const { sin } = TSL,
+    b = U.uBreak;
+  return p.x.sub(
+    b.x
+      .sub(sq(p.y).mul(0.004))
+      .add(sin(p.y.mul(0.23).add(b.z)).mul(1.6))
+      .add(sin(p.y.mul(0.61).add(b.z.mul(2))).mul(0.7)),
+  );
 }
-float hullW(float x){float u=min(abs(x/38.35),1.);return 3.25*max(0.,1.-pow(u,x>0.?2.6:1.9));}
-float kelvin(vec2 p,float src,float kk){
-  float s=src-p.x;if(s<=0.)return 0.;
-  float az=abs(p.y),wedge=.354*s+2.;
-  float arm=exp(-sq((az-.33*s-1.2)/(1.6+.06*s)));
-  float diverging=cos(kk*1.5*(s*.58+az*.81));
-  float across=cos(kk*s)*(1.-smoothstep(.45*wedge,wedge,az));
-  return (arm*diverging+across*.35)*smoothstep(0.,9.,s)/sqrt(1.+s/28.)*exp(-s/280.);
+function breakHeightNode(p) {
+  const { float, sin, exp, select, step } = TSL,
+    b = U.uBreak,
+    d = breakOffsetNode(p),
+    w = select(d.lessThan(0), float(3.4), float(9));
+  return b.y
+    .mul(
+      sin(p.y.mul(0.17).add(b.z.mul(3)))
+        .mul(0.2)
+        .add(0.8),
+    )
+    .mul(exp(sq(d).div(sq(w)).negate()))
+    .mul(exp(sq(p.y).div(2500).negate()))
+    .mul(step(0.001, b.y));
 }
-float wakeH(vec2 p){
-  float u=clamp(uSpeed/14.,0.,1.)*uTop;if(u<.01)return 0.;
-  float U=uSpeed*.514,kk=9.8/max(U*U,7.);
-  float d=abs(p.y)-hullW(p.x);
-  float clear=abs(p.x)<38.?smoothstep(0.,3.5,d):1.;
-  float h=(kelvin(p,39.,kk)+kelvin(p,-32.,kk)*.6)*.75*u*u*clear;
-  h+=1.25*u*u*exp(-sq((d-.9)/.9))*exp(-sq((p.x-32.5)/4.5));
-  return h;
-}`;
+function hullW(x) {
+  const { float, abs, min, max, pow, select } = TSL;
+  const u = min(abs(x.div(38.35)), 1);
+  return max(float(1).sub(pow(u, select(x.greaterThan(0), float(2.6), float(1.9)))), 0).mul(3.25);
+}
+function kelvin(p, src, kk) {
+  const { float, abs, max, cos, exp, sqrt, smoothstep } = TSL;
+  const s = max(float(src).sub(p.x), 0),
+    az = abs(p.y),
+    wedge = s.mul(0.354).add(2);
+  const arm = exp(sq(az.sub(s.mul(0.33)).sub(1.2).div(s.mul(0.06).add(1.6))).negate());
+  const diverging = cos(kk.mul(1.5).mul(s.mul(0.58).add(az.mul(0.81))));
+  const across = cos(kk.mul(s)).mul(float(1).sub(smoothstep(wedge.mul(0.45), wedge, az)));
+  return arm
+    .mul(diverging)
+    .add(across.mul(0.35))
+    .mul(smoothstep(0, 9, s))
+    .div(sqrt(s.div(28).add(1)))
+    .mul(exp(s.div(280).negate()));
+}
+function wakeH(p) {
+  const { float, abs, max, exp, clamp, smoothstep, select } = TSL;
+  const u = clamp(U.uSpeed.div(14), 0, 1).mul(U.uTop),
+    knots = U.uSpeed.mul(0.514),
+    kk = float(9.8).div(max(knots.mul(knots), 7));
+  const d = abs(p.y).sub(hullW(p.x));
+  const clear = select(abs(p.x).lessThan(38), smoothstep(0, 3.5, d), float(1));
+  const arms = kelvin(p, 39, kk)
+    .add(kelvin(p, -32, kk).mul(0.6))
+    .mul(0.75)
+    .mul(sq(u))
+    .mul(clear);
+  const bow = exp(sq(d.sub(0.9).div(0.9)).negate())
+    .mul(exp(sq(p.x.sub(32.5).div(4.5)).negate()))
+    .mul(sq(u))
+    .mul(1.25);
+  return arms.add(bow);
+}
 function oceanGeometry(n, half) {
   const g = new THREE.PlaneGeometry(2, 2, n, n),
     p = g.attributes.position;
@@ -210,162 +355,411 @@ function oceanGeometry(n, half) {
   }
   return g;
 }
-const fine = Math.min(screen.width, screen.height) > 700;
-const ocean = new THREE.Mesh(
-  oceanGeometry(fine ? 380 : 240, 3600),
-  new THREE.ShaderMaterial({
-    uniforms: U,
-    side: THREE.DoubleSide,
-    vertexShader:
-      WAKE_GLSL +
-      `
-  uniform sampler2D uDispA;
-  varying vec3 vPos;varying vec2 vBase;
-  void main(){
-    vec3 p=position;float r=length(p.xz);
-    float far=1.-smoothstep(500.,1600.,r), near=1.-smoothstep(260.,900.,r);
-    vec3 d=(texture2D(uDispA,vec2(p.x+uDist,p.z)/256.+.5/128.).rgb-.50196)*2.0079*4.;
-    float h=0.;
-    for(int i=0;i<3;i++){vec4 w=uWaves[i];float s=sin(w.x*p.x+w.y*p.z-w.w)*.5+.5;h+=w.z*(2.*pow(s,1.4)-.83);}
-    vBase=p.xz;
-    p.y=(h*uSea+wakeH(p.xz)+breakH(p.xz))*far+d.r*near;
-    p.x+=d.g*near;p.z+=d.b*near;
-    vPos=p;
-    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-  }`,
-    fragmentShader:
-      SKY_GLSL +
-      WAKE_GLSL +
-      `
-  uniform sampler2D uNrmA,uNrmB,uFoam,uMirror;
-  uniform mat4 uMirrorMat;
-  uniform float uRain,uDay,uMirrorOn;
-  varying vec3 vPos;varying vec2 vBase;
-  vec2 slopeOf(vec4 t){return (t.rg-.50196)*2.0079*1.5;}
-  void main(){
-    vec3 toEye=cameraPosition-vPos;float dist=length(toEye);vec3 V=toEye/dist;
-    vec2 q=vPos.xz, wp=vec2(vBase.x+uDist,vBase.y);
-    float spd=clamp(uSpeed/14.,0.,1.)*uTop, moving=smoothstep(.01,.2,spd);
-    float az=abs(q.y), d=az-hullW(q.x), alongside=(1.-smoothstep(36.5,39.,abs(q.x)))*uTop;
-    float broad=texture2D(uFoam,wp/64.).g, ragged=texture2D(uFoam,wp.yx/16.).g;
 
-    /* where the screws have churned the water */
-    float behind=-q.x-31.;
-    float width=2.6+sqrt(max(behind,0.))*1.25;
-    float zr=q.y+(broad-.5)*width*.9+(ragged-.5)*2.4;
-    float trail=smoothstep(-6.,5.,behind)*moving;
-    float core=exp(-sq(sq(zr/width)))*trail*exp(-max(behind,0.)/(70.+320.*spd));
-    float edges=exp(-sq((abs(zr)-width*.85)/(width*.2)))*trail*exp(-max(behind,0.)/(60.+200.*spd));
+/* where each point of the sea stands */
+const seaShape = TSL.Fn(() => {
+  const { float, vec2, vec3, sin, pow, length, smoothstep, texture, positionGeometry } = TSL;
+  const p = positionGeometry,
+    r = length(p.xz),
+    far = float(1).sub(smoothstep(500, 1600, r)),
+    near = float(1).sub(smoothstep(260, 900, r));
+  const d = texture(
+    texDisp,
+    vec2(p.x.add(U.uDist), p.z)
+      .div(256)
+      .add(0.5 / 128),
+  )
+    .level(0)
+    .rgb.sub(0.50196)
+    .mul(2.0079 * 4);
+  let h = float(0);
+  for (let i = 0; i < 3; i++) {
+    const w = U.uWaves.element(i),
+      s = sin(w.x.mul(p.x).add(w.y.mul(p.z)).sub(w.w))
+        .mul(0.5)
+        .add(0.5);
+    h = h.add(w.z.mul(pow(s, 1.4).mul(2).sub(0.83)));
+  }
+  const y = h.mul(U.uSea).add(wakeH(p.xz)).add(breakHeightNode(p.xz)).mul(far).add(d.x.mul(near));
+  return vec3(p.x.add(d.y.mul(near)), y, p.z.add(d.z.mul(near)));
+})();
 
-    /* slopes: swell, two sizes of wind wave, then fine ripples */
-    float far=1.-smoothstep(500.,1600.,length(vBase));
-    vec2 slope=vec2(0.);
-    for(int i=0;i<3;i++){
-      vec4 w=uWaves[i];float a=w.x*vBase.x+w.y*vBase.y-w.w;float s=sin(a)*.5+.5;
-      slope+=w.xy*w.z*1.4*pow(s,.4)*cos(a);
-    }
-    slope*=uSea*far;
-    vec4 A=texture2D(uNrmA,wp/256.+.5/128.);
-    vec4 B=texture2D(uNrmB,wp/32.+.5/64.);
-    float gust=.45+1.1*texture2D(uFoam,wp/512.+vec2(uTime*.004,0.)).g;  /* cat's paws */
-    float slick=1.-.7*core;
-    slope+=slopeOf(A)*(1.-smoothstep(900.,2600.,dist)*.5);
-    slope+=slopeOf(texture2D(uNrmA,wp.yx/1024.+.37)).yx*.3;
-    slope+=slopeOf(B)*gust*slick;
-    vec2 m=texture2D(uRip,wp/8.+vec2(-uTime*.05,uTime*.035)).rg-.5;
-    slope+=m*(.06+.1*min(uSea,1.2)+uRain*.3)*(1.-smoothstep(20.,160.,dist))*slick;
-    if((spd>.01||uBreak.y>.01)&&length(vBase)<520.){
-      float h0=wakeH(vBase)+breakH(vBase);
-      vec2 qx=vBase+vec2(.7,0.),qz=vBase+vec2(0.,.7);
-      slope+=vec2(wakeH(qx)+breakH(qx)-h0,wakeH(qz)+breakH(qz)-h0)/.7;
-    }
-    slope+=(vec2(broad,ragged)-.5)*core*.5;
-    vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
+/* slopes, foam and everything both sides of the surface need to know about a point on it */
+function seaSkin() {
+  const {
+    float,
+    vec2,
+    vec3,
+    abs,
+    max,
+    sin,
+    cos,
+    pow,
+    exp,
+    sqrt,
+    length,
+    clamp,
+    normalize,
+    smoothstep,
+    texture,
+    positionGeometry,
+    positionWorld,
+    cameraPosition,
+  } = TSL;
+  const one = float(1),
+    vPos = positionWorld,
+    vBase = positionGeometry.xz;
+  const toEye = cameraPosition.sub(vPos),
+    dist = length(toEye),
+    V = toEye.div(dist);
+  const q = vPos.xz,
+    wp = vec2(vBase.x.add(U.uDist), vBase.y);
+  const spd = clamp(U.uSpeed.div(14), 0, 1).mul(U.uTop),
+    moving = smoothstep(0.01, 0.2, spd);
+  const az = abs(q.y),
+    d = az.sub(hullW(q.x)),
+    alongside = one.sub(smoothstep(36.5, 39, abs(q.x))).mul(U.uTop);
+  const broad = texture(texFoam, wp.div(64)).g,
+    ragged = texture(texFoam, wp.yx.div(16)).g;
 
-    if(uUnder>.5){                                    /* the surface seen from below */
-      vec3 I=-V, Nd=-N;if(dot(Nd,V)<.02)Nd=normalize(Nd+V*(.04-dot(Nd,V)));
-      vec3 T2=refract(I,Nd,1.333);
-      vec3 inside=waterGlow(reflect(I,Nd),-1.5)*.9;         /* total reflection outside the bright window */
-      vec3 c=inside;
-      if(dot(T2,T2)>.01){
-        float ct=max(dot(T2,-Nd),0.), F=.02+.98*pow(1.-ct,5.);
-        T2.y=max(T2.y,.01);c=mix(sky(normalize(T2))*vec3(.72,.95,1.),inside,F);
-      }
-      float white=max(max(A.b*.8,B.b*.4),max(core,exp(-max(d,0.)/2.)*alongside*.5))*(.5+ragged);
-      c=mix(c,(uHorizon*.55+.1*uLight),clamp(white,0.,.75));
-      gl_FragColor=vec4(mix(waterGlow(I,cameraPosition.y),c*min(uEye,1.6),exp(-dist*uMurk)),1.);
-      return;
-    }
-    float nv=max(dot(N,V),0.);
-    float fres=.02+.98*pow(1.-nv,5.);
-    fres*=1.-.32*smoothstep(40.,900.,dist);          /* distant wave faces darken the horizon */
-    vec3 R=reflect(-V,N);R.y=abs(R.y);
-    vec3 refl=sky(R);
-    vec3 deep=mix(vec3(.01,.03,.052),vec3(.01,.1,.132),uDay)*(1.-uOver*.15)*(.82+.36*texture2D(uFoam,wp/1024.).g);
-    float through=clamp(vPos.y*.4+.2,0.,1.)*pow(clamp(dot(V,-uSunDir)*.5+.62,0.,1.),3.);
-    vec3 body=deep+vec3(.0,.15,.13)*through*uDay*(1.-uOver*.7);
-    body+=vec3(.0,.028,.034)*nv*uDay*(1.-uOver*.6);
-    float peak=smoothstep(.1,1.7,vPos.y)*far;                 /* thin crests glow green */
-    body+=vec3(.004,.085,.072)*peak*(.3+.7*pow(clamp(dot(V,-uSunDir)*.5+.55,0.,1.),2.))*uDay*(1.-uOver*.65);
-    vec3 col=mix(body,refl,clamp(fres,0.,1.));
+  /* where the screws have churned the water */
+  const behind = q.x.negate().sub(31),
+    aft0 = max(behind, 0);
+  const width = sqrt(aft0).mul(1.25).add(2.6);
+  const zr = q.y.add(broad.sub(0.5).mul(width).mul(0.9)).add(ragged.sub(0.5).mul(2.4));
+  const trail = smoothstep(-6, 5, behind).mul(moving);
+  const core = exp(sq(sq(zr.div(width))).negate())
+    .mul(trail)
+    .mul(exp(aft0.div(spd.mul(320).add(70)).negate()));
+  const edges = exp(sq(abs(zr).sub(width.mul(0.85)).div(width.mul(0.2))).negate())
+    .mul(trail)
+    .mul(exp(aft0.div(spd.mul(200).add(60)).negate()));
 
-    vec3 L=uSunDir.y>-.04?uSunDir:uMoonDir;
-    vec3 lc=uSunDir.y>-.04?uSunCol:vec3(.55,.66,.85)*uMoon*1.7;
-    float tight=mix(900.,90.,smoothstep(10.,700.,dist))/(1.+uSea*.35);
-    col+=lc*min(pow(max(dot(R,L),0.),tight)*tight*.0042,mix(1.3,5.,uHDR))*(1.-uOver)*smoothstep(-.02,.06,L.y);
-    if(uMirrorOn>.5&&dist<450.){
-      vec4 mp=uMirrorMat*vec4(vPos.x,0.,vPos.z,1.);
-      if(mp.w>0.){
-        vec2 muv=mp.xy/mp.w+N.xz*vec2(.045,.085);
-        if(muv.x>0.&&muv.x<1.&&muv.y>0.&&muv.y<1.){
-          vec4 img=texture2D(uMirror,muv);
-          col=mix(col,img.rgb*vec3(.82,.9,.93),min(img.a,1.)*clamp(fres*2.4+.12,0.,.72));
-        }
-      }
-    }
+  /* slopes: swell, two sizes of wind wave, then fine ripples */
+  const far = one.sub(smoothstep(500, 1600, length(vBase)));
+  let slope = vec2(0, 0);
+  for (let i = 0; i < 3; i++) {
+    const w = U.uWaves.element(i),
+      a = w.x.mul(vBase.x).add(w.y.mul(vBase.y)).sub(w.w),
+      s = sin(a).mul(0.5).add(0.5);
+    slope = slope.add(w.xy.mul(w.z).mul(1.4).mul(pow(s, 0.4)).mul(cos(a)));
+  }
+  slope = slope.mul(U.uSea).mul(far);
+  const slopeOf = (t) => t.rg.sub(0.50196).mul(2.0079 * 1.5);
+  const A = texture(texNrmA, wp.div(256).add(0.5 / 128)),
+    B = texture(texNrmB, wp.div(32).add(0.5 / 64));
+  const gust = texture(texFoam, wp.div(512).add(vec2(U.uTime.mul(0.004), 0)))
+    .g.mul(1.1)
+    .add(0.45); /* cat's paws */
+  const slick = one.sub(core.mul(0.7));
+  slope = slope.add(slopeOf(A).mul(one.sub(smoothstep(900, 2600, dist).mul(0.5))));
+  slope = slope.add(slopeOf(texture(texNrmA, wp.yx.div(1024).add(0.37))).yx.mul(0.3));
+  slope = slope.add(slopeOf(B).mul(gust).mul(slick));
+  const fineness = texture(ripples, wp.div(8).add(vec2(U.uTime.mul(-0.05), U.uTime.mul(0.035)))).rg.sub(0.5);
+  slope = slope.add(
+    fineness
+      .mul(TSL.min(U.uSea, 1.2).mul(0.1).add(0.06).add(U.uRain.mul(0.3)))
+      .mul(one.sub(smoothstep(20, 160, dist)))
+      .mul(slick),
+  );
+  const h0 = wakeH(vBase).add(breakHeightNode(vBase)),
+    qx = vBase.add(vec2(0.7, 0)),
+    qz = vBase.add(vec2(0, 0.7));
+  const boatWaves = vec2(
+    wakeH(qx).add(breakHeightNode(qx)).sub(h0),
+    wakeH(qz).add(breakHeightNode(qz)).sub(h0),
+  ).div(0.7);
+  slope = slope.add(boatWaves.mul(TSL.step(length(vBase), 520)));
+  slope = slope.add(vec2(broad, ragged).sub(0.5).mul(core).mul(0.5));
+  const N = normalize(vec3(slope.x.negate(), 1, slope.y.negate()));
+  return {
+    vPos,
+    vBase,
+    dist,
+    V,
+    q,
+    wp,
+    spd,
+    moving,
+    az,
+    d,
+    alongside,
+    broad,
+    ragged,
+    behind,
+    core,
+    edges,
+    far,
+    A,
+    B,
+    N,
+  };
+}
+
+/* the surface seen from below */
+const seaBelow = skinned(
+  () => {
+    const {
+      float,
+      vec3,
+      vec4,
+      max,
+      min,
+      mix,
+      dot,
+      pow,
+      exp,
+      clamp,
+      normalize,
+      reflect,
+      refract,
+      select,
+      cameraPosition,
+    } = TSL;
+    const { V, N, d, A, B, core, alongside, ragged, dist } = seaSkin();
+    const I = V.negate();
+    let Nd = N.negate();
+    Nd = select(dot(Nd, V).lessThan(0.02), normalize(Nd.add(V.mul(float(0.04).sub(dot(Nd, V))))), Nd);
+    const T2 = refract(I, Nd, float(1.333));
+    const inside = waterGlow(reflect(I, Nd), -1.5).mul(0.9); /* total reflection outside the bright window */
+    const ct = max(dot(T2, Nd.negate()), 0),
+      F = pow(float(1).sub(ct), 5).mul(0.98).add(0.02);
+    const out = skyColour(normalize(vec3(T2.x, max(T2.y, 0.01), T2.z))).mul(vec3(0.72, 0.95, 1));
+    let c = select(dot(T2, T2).greaterThan(0.01), mix(out, inside, F), inside);
+    const white = max(
+      max(A.b.mul(0.8), B.b.mul(0.4)),
+      max(core, exp(max(d, 0).div(2).negate()).mul(alongside).mul(0.5)),
+    ).mul(ragged.add(0.5));
+    c = mix(c, U.uHorizon.mul(0.55).add(U.uLight.mul(0.1)), clamp(white, 0, 0.75));
+    return vec4(
+      mix(waterGlow(I, cameraPosition.y), c.mul(min(U.uEye, 1.6)), exp(dist.mul(U.uMurk).negate())),
+      1,
+    );
+  },
+  { side: THREE.DoubleSide },
+);
+
+/* and from above */
+const seaAbove = skinned(
+  () => {
+    const {
+      float,
+      vec2,
+      vec3,
+      vec4,
+      abs,
+      max,
+      min,
+      mix,
+      dot,
+      pow,
+      exp,
+      step,
+      clamp,
+      normalize,
+      reflect,
+      select,
+      smoothstep,
+      sin,
+      texture,
+    } = TSL;
+    const one = float(1);
+    const {
+      vPos,
+      vBase,
+      dist,
+      V,
+      q,
+      wp,
+      spd,
+      moving,
+      az,
+      d,
+      alongside,
+      broad,
+      ragged,
+      behind,
+      core,
+      edges,
+      far,
+      A,
+      B,
+      N,
+    } = seaSkin();
+    const nv = max(dot(N, V), 0);
+    let fres = pow(one.sub(nv), 5).mul(0.98).add(0.02);
+    fres = fres.mul(one.sub(smoothstep(40, 900, dist).mul(0.32))); /* distant wave faces darken the horizon */
+    const R0 = reflect(V.negate(), N),
+      R = vec3(R0.x, abs(R0.y), R0.z);
+    const refl = skyColour(R);
+    const deep = mix(vec3(0.01, 0.03, 0.052), vec3(0.01, 0.1, 0.132), U.uDay)
+      .mul(one.sub(U.uOver.mul(0.15)))
+      .mul(texture(texFoam, wp.div(1024)).g.mul(0.36).add(0.82));
+    const toSun = dot(V, U.uSunDir.negate());
+    const through = clamp(vPos.y.mul(0.4).add(0.2), 0, 1).mul(pow(clamp(toSun.mul(0.5).add(0.62), 0, 1), 3));
+    let body = deep.add(
+      vec3(0, 0.15, 0.13)
+        .mul(through)
+        .mul(U.uDay)
+        .mul(one.sub(U.uOver.mul(0.7))),
+    );
+    body = body.add(
+      vec3(0, 0.028, 0.034)
+        .mul(nv)
+        .mul(U.uDay)
+        .mul(one.sub(U.uOver.mul(0.6))),
+    );
+    const peak = smoothstep(0.1, 1.7, vPos.y).mul(far); /* thin crests glow green */
+    body = body.add(
+      vec3(0.004, 0.085, 0.072)
+        .mul(peak)
+        .mul(
+          pow(clamp(toSun.mul(0.5).add(0.55), 0, 1), 2)
+            .mul(0.7)
+            .add(0.3),
+        )
+        .mul(U.uDay)
+        .mul(one.sub(U.uOver.mul(0.65))),
+    );
+    let col = mix(body, refl, clamp(fres, 0, 1));
+
+    const high = U.uSunDir.y.greaterThan(-0.04),
+      L = select(high, U.uSunDir, U.uMoonDir),
+      lc = select(high, U.uSunCol, vec3(0.55, 0.66, 0.85).mul(U.uMoon).mul(1.7));
+    const tight = mix(float(900), float(90), smoothstep(10, 700, dist)).div(U.uSea.mul(0.35).add(1));
+    col = col.add(
+      lc
+        .mul(
+          min(
+            pow(max(dot(R, L), 0), tight)
+              .mul(tight)
+              .mul(0.0042),
+            mix(float(1.3), float(5), U.uHDR),
+          ),
+        )
+        .mul(one.sub(U.uOver))
+        .mul(smoothstep(-0.02, 0.06, L.y)),
+    );
+    const mp = U.uMirrorMat.mul(vec4(vPos.x, 0, vPos.z, 1)),
+      muv = mp.xy.div(max(mp.w, 0.0001)).add(N.xz.mul(vec2(0.045, 0.085)));
+    const seen = step(0.5, U.uMirrorOn)
+      .mul(step(dist, 450))
+      .mul(step(0.0001, mp.w))
+      .mul(step(0, muv.x))
+      .mul(step(muv.x, 1))
+      .mul(step(0, muv.y))
+      .mul(step(muv.y, 1));
+    const img = U.uMirror.sample(vec2(muv.x, one.sub(muv.y))); /* pictures are stored top row first */
+    col = mix(
+      col,
+      img.rgb.mul(vec3(0.82, 0.9, 0.93)),
+      min(img.a, 1)
+        .mul(clamp(fres.mul(2.4).add(0.12), 0, 0.72))
+        .mul(seen),
+    );
 
     /* how much foam lies here */
-    vec4 f1=texture2D(uFoam,wp/16.+vec2(uTime*.006,0.));
-    vec4 f2=texture2D(uFoam,wp.yx/8.-vec2(uTime*.011,0.));
-    float streak=texture2D(uFoam,vec2(wp.x/128.,wp.y/8.)).g;
-    float cover=max(A.b*.9,B.b*.55)*(.6+.8*broad)*(1.-smoothstep(500.,1500.,dist));
-    float age=smoothstep(0.,110.,behind);
-    float churn=core*(.16+.5*spd)*(.35+1.3*streak)*(1.-.45*age)+edges*(.15+.4*spd)*(.4+ragged);
-    churn+=exp(-sq((q.x+37.)/5.))*exp(-sq(q.y/2.8))*spd*.6;            /* boil over the screws */
-    float aft=clamp((38.-q.x)/76.,0.,1.);
-    float reach=.35+spd*(1.+2.4*aft)*(.6+ragged);
-    float wash=exp(-max(d,0.)/reach)*alongside*(.34+.55*spd)*(.6+.8*ragged)*max(moving,.35);
-    float sb=39.-q.x;
-    float roll=sb>0.?exp(-sq((az-hullW(q.x)-.7-sb*.3)/(.55+sb*.045)))*exp(-sb/(10.+38.*spd))*spd*1.25:0.;
-    float mx=4.2-q.x;                                 /* feather behind a periscope or snorkel */
-    float feather=mx>0.?uMast*clamp(uSpeed/6.,0.,1.)*(exp(-sq((az-.2*mx-.1)/(.18+.05*mx)))*exp(-mx/9.)+exp(-sq(q.y/(.35+.03*mx)))*exp(-mx/16.)*.8):0.;
-    float bd=breakD(q);
-    float crest=smoothstep(.3,2.,uBreak.y)*exp(-sq((bd+.2)/(bd<-.2?2.6:8.)))*exp(-sq(q.y/45.))*(.62+.8*ragged);
-    cover=clamp(max(max(cover,crest),max(churn,max(max(wash,roll),feather))),0.,1.);
+    const f1 = texture(texFoam, wp.div(16).add(vec2(U.uTime.mul(0.006), 0))),
+      f2 = texture(texFoam, wp.yx.div(8).sub(vec2(U.uTime.mul(0.011), 0))),
+      streak = texture(texFoam, vec2(wp.x.div(128), wp.y.div(8))).g;
+    let cover = max(A.b.mul(0.9), B.b.mul(0.55))
+      .mul(broad.mul(0.8).add(0.6))
+      .mul(one.sub(smoothstep(500, 1500, dist)));
+    const age = smoothstep(0, 110, behind);
+    let churn = core
+      .mul(spd.mul(0.5).add(0.16))
+      .mul(streak.mul(1.3).add(0.35))
+      .mul(one.sub(age.mul(0.45)))
+      .add(edges.mul(spd.mul(0.4).add(0.15)).mul(ragged.add(0.4)));
+    churn = churn.add(
+      exp(sq(q.x.add(37).div(5)).negate())
+        .mul(exp(sq(q.y).div(2.8).negate()))
+        .mul(spd)
+        .mul(0.6),
+    ); /* boil */
+    const aft = clamp(float(38).sub(q.x).div(76), 0, 1);
+    const reach = spd.mul(aft.mul(2.4).add(1)).mul(ragged.add(0.6)).add(0.35);
+    const wash = exp(max(d, 0).div(reach).negate())
+      .mul(alongside)
+      .mul(spd.mul(0.55).add(0.34))
+      .mul(ragged.mul(0.8).add(0.6))
+      .mul(max(moving, 0.35));
+    const sb = float(39).sub(q.x),
+      sb0 = max(sb, 0);
+    const roll = exp(sq(az.sub(hullW(q.x)).sub(0.7).sub(sb0.mul(0.3)).div(sb0.mul(0.045).add(0.55))).negate())
+      .mul(exp(sb0.div(spd.mul(38).add(10)).negate()))
+      .mul(spd)
+      .mul(1.25)
+      .mul(step(0, sb));
+    const mx = float(4.2).sub(q.x),
+      mx0 = max(mx, 0); /* feather behind a periscope or snorkel */
+    const feather = exp(sq(az.sub(mx0.mul(0.2)).sub(0.1).div(mx0.mul(0.05).add(0.18))).negate())
+      .mul(exp(mx0.div(9).negate()))
+      .add(
+        exp(sq(q.y.div(mx0.mul(0.03).add(0.35))).negate())
+          .mul(exp(mx0.div(16).negate()))
+          .mul(0.8),
+      )
+      .mul(U.uMast)
+      .mul(clamp(U.uSpeed.div(6), 0, 1))
+      .mul(step(0, mx));
+    const bd = breakOffsetNode(q);
+    const crest = smoothstep(0.3, 2, U.uBreak.y)
+      .mul(exp(sq(bd.add(0.2).div(select(bd.lessThan(-0.2), float(2.6), float(8)))).negate()))
+      .mul(exp(sq(q.y.div(45)).negate()))
+      .mul(ragged.mul(0.8).add(0.62));
+    cover = clamp(max(max(cover, crest), max(churn, max(max(wash, roll), feather))), 0, 1);
 
     /* lacy where thin, solid where freshly broken */
-    float clumps=texture2D(uFoam,wp/64.+vec2(0.,uTime*.002)).r;
-    float pattern=f1.r*.4+f2.r*.22+clumps*.26+f2.b*.12;
-    float foam=smoothstep(1.-cover,1.-cover+.24,pattern)*smoothstep(.02,.16,cover);
-    foam=max(foam,smoothstep(.86,1.3,cover)*(.4+.6*f1.r));
-    float aerated=clamp(core*.55+max(wash,roll)*.45+max(A.b,B.b*.5)*.3,0.,.8);
-    col=mix(col,mix(vec3(.02,.07,.09),vec3(.09,.32,.34),uDay)*(1.-uOver*.3),aerated*(.55+.45*f1.g));
+    const clumps = texture(texFoam, wp.div(64).add(vec2(0, U.uTime.mul(0.002)))).r;
+    const pattern = f1.r.mul(0.4).add(f2.r.mul(0.22)).add(clumps.mul(0.26)).add(f2.b.mul(0.12));
+    let foam = smoothstep(one.sub(cover), one.sub(cover).add(0.24), pattern).mul(
+      smoothstep(0.02, 0.16, cover),
+    );
+    foam = max(foam, smoothstep(0.86, 1.3, cover).mul(f1.r.mul(0.6).add(0.4)));
+    const aerated = clamp(
+      core
+        .mul(0.55)
+        .add(max(wash, roll).mul(0.45))
+        .add(max(A.b, B.b.mul(0.5)).mul(0.3)),
+      0,
+      0.8,
+    );
+    col = mix(
+      col,
+      mix(vec3(0.02, 0.07, 0.09), vec3(0.09, 0.32, 0.34), U.uDay).mul(one.sub(U.uOver.mul(0.3))),
+      aerated.mul(f1.g.mul(0.45).add(0.55)),
+    );
 
-    float hug=exp(-max(d,0.)/1.6)*alongside*smoothstep(-.9,0.,d);   /* not on water above the deck */
-    col*=1.-.38*hug*(1.-foam);                       /* shade close under the hull */
+    const hug = exp(max(d, 0).div(1.6).negate())
+      .mul(alongside)
+      .mul(smoothstep(-0.9, 0, d)); /* not above the deck */
+    col = col.mul(one.sub(hug.mul(0.38).mul(one.sub(foam)))); /* shade close under the hull */
 
-    float lit=max(dot(N,uSunDir),0.)*(1.-uOver*.8);
-    vec3 foamCol=mix(uHorizon,uZenith,.35)*.62+uSunCol*(.18+.5*lit)*smoothstep(-.05,.1,uSunDir.y)+.045+.12*uDay;
-    foamCol*=.68+.2*f2.b+.18*pattern;
-    col=mix(col,min(foamCol,vec3(.95)),foam*.9);
+    const lit = max(dot(N, U.uSunDir), 0).mul(one.sub(U.uOver.mul(0.8)));
+    let foamCol = mix(U.uHorizon, U.uZenith, 0.35)
+      .mul(0.62)
+      .add(U.uSunCol.mul(lit.mul(0.5).add(0.18)).mul(smoothstep(-0.05, 0.1, U.uSunDir.y)))
+      .add(U.uDay.mul(0.12).add(0.045));
+    foamCol = foamCol.mul(f2.b.mul(0.2).add(pattern.mul(0.18)).add(0.68));
+    col = mix(col, min(foamCol, vec3(0.95)), foam.mul(0.9));
 
-    float f=1.-exp(-pow(dist*uFog,1.6));
-    f=max(f,smoothstep(1500.,3400.,dist));
-    vec3 farSky=sky(normalize(vec3(-V.x,.002,-V.z)));
-    col=mix(col,mix(farSky,uHorizon,clamp(uFog*90.-.1,0.,1.)),f);
-    gl_FragColor=vec4(col,1.);
-  }`,
-  }),
+    let f = one.sub(exp(pow(dist.mul(U.uFog), 1.6).negate()));
+    f = max(f, smoothstep(1500, 3400, dist));
+    const farSky = skyColour(normalize(vec3(V.x.negate(), 0.002, V.z.negate())));
+    col = mix(col, mix(farSky, U.uHorizon, clamp(U.uFog.mul(90).sub(0.1), 0, 1)), f);
+    return vec4(col, 1);
+  },
+  { side: THREE.DoubleSide },
 );
+seaAbove.positionNode = seaBelow.positionNode = seaShape;
+
+const fine = Math.min(screen.width, screen.height) > 700;
+const ocean = new THREE.Mesh(oceanGeometry(fine ? 380 : 240, 3600), seaAbove);
 ocean.frustumCulled = false;
 scene.add(ocean);
+/* which side of the surface the next picture is taken from */
+function skySide(under) {
+  dome.material = under ? domeBelow : domeAbove;
+  ocean.material = under ? seaBelow : seaAbove;
+}

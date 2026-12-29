@@ -576,7 +576,7 @@ lamp(3.55, YT + 8.2, 0, 0xfff1d0, 1.5, hoist.attack);
 lamp(3.2, YT + 1.95, -1.54, 0xff4534, 1);
 lamp(3.2, YT + 1.95, 1.54, 0x35e08a, 1);
 lamp(-29.5, deckY(-29.5) + 1.5, 0, 0xfff1d0, 0.9);
-const deckLight = new THREE.PointLight(0xffb45e, 0, 26, 2);
+const deckLight = new THREE.PointLight(0xffb45e, 0, 26, 0); /* no falloff but its reach */
 deckLight.position.set(2.9, 6, 0);
 boat.add(deckLight);
 

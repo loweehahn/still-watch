@@ -1,13 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const canvas = $("sea");
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-} catch (e) {
-  $("fail").style.display = "grid";
-  throw e;
-}
+const renderer = window.gfx; /* made and started by the page, see index.html */
 
 const TAU = Math.PI * 2,
   clamp = (v, a, b) => Math.min(b, Math.max(a, v)),

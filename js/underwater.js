@@ -4,30 +4,57 @@ const sea3 = (function () {
   const group = new THREE.Group();
   scene.add(group);
   group.visible = false;
-  const shaded = (vertex, colour, extra) =>
-    new THREE.ShaderMaterial(
-      Object.assign(
-        {
-          uniforms: U,
-          side: THREE.DoubleSide,
-          extensions: { derivatives: true },
-          vertexShader: `uniform float uTime,uRun;uniform sampler2D uRip;varying vec3 vW,vL;
-    void main(){vec3 p=position;vL=position;${vertex}
-      gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
-          fragmentShader:
-            SKY_GLSL +
-            `varying vec3 vW,vL;
-    void main(){
-      vec3 to=vW-cameraPosition;float dw=length(to);to/=dw;
-      vec3 n=normalize(cross(dFdx(vW),dFdy(vW)));if(dot(n,to)>0.)n=-n;
-      float alpha=1.;vec3 c;${colour}
-      c*=sunlit(vW.y)*(.32+.75*max(n.y,0.)+.2*max(-to.y,0.));
-      gl_FragColor=vec4(mix(waterGlow(to,cameraPosition.y),c,exp(-dw*uMurk)),alpha);
-    }`,
-        },
-        extra,
-      ),
-    );
+  /* flat-shaded, lit from above and lost in the murk. deform moves a point of the body before it is put in
+     the sea, place puts it there outright, and colour paints it */
+  function shaded({ colour, deform, place, bed, extra }) {
+    const m = new THREE.NodeMaterial();
+    Object.assign(m, { side: THREE.DoubleSide, fog: false }, extra);
+    if (deform)
+      m.setupPosition = function (builder) {
+        TSL.positionLocal.assign(deform(TSL.positionGeometry));
+        return THREE.NodeMaterial.prototype.setupPosition.call(this, builder);
+      };
+    if (place) m.positionNode = TSL.Fn(() => place(TSL.positionGeometry))();
+    m.fragmentNode = TSL.Fn(() => {
+      const {
+        float,
+        vec3,
+        vec4,
+        max,
+        mix,
+        dot,
+        exp,
+        length,
+        normalize,
+        cross,
+        select,
+        dFdx,
+        dFdy,
+        positionWorld,
+        positionGeometry,
+        cameraPosition,
+      } = TSL;
+      const away = positionWorld.sub(cameraPosition),
+        dw = length(away),
+        to = away.div(dw);
+      const flat = normalize(cross(dFdx(positionWorld), dFdy(positionWorld))),
+        facing = select(dot(flat, to).greaterThan(0), flat.negate(), flat);
+      const got = colour({ to, n: facing, dw, at: positionWorld, local: positionGeometry }),
+        n = got.n || facing;
+      let c = got.c
+        .mul(sunlit(positionWorld.y))
+        .mul(max(n.y, 0).mul(0.75).add(max(to.y.negate(), 0).mul(0.2)).add(0.32));
+      if (bed) c = mix(c, vec3(dot(c, vec3(0.25, 0.55, 0.45))).mul(vec3(0.82, 1, 1.08)), 0.62);
+      const clear = exp(
+        dw
+          .negate()
+          .mul(U.uMurk)
+          .mul(bed ? 0.75 : 1),
+      );
+      return vec4(mix(waterGlow(to, cameraPosition.y), c, clear), got.alpha || float(1));
+    })();
+    return m;
+  }
 
   /* a lofted body from rings of [x, half height, half width, centre height] */
   function loft(rings, N, blades) {
@@ -77,10 +104,21 @@ const sea3 = (function () {
         ],
       ],
     );
-  const fishMat = shaded(
-    `p.z+=sin(p.x*5.-uTime*${beat(9)}+instanceMatrix[3].y*3.)*.05*(.6-p.x);vW=(modelMatrix*instanceMatrix*vec4(p,1.)).xyz;`,
-    `c=mix(vec3(.95,1.,1.),vec3(.16,.3,.36),smoothstep(-.04,.07,vL.y));`,
-  );
+  const fishMat = shaded({
+    deform: (p) => {
+      const { float, vec3, sin, instanceIndex } = TSL;
+      const wag = sin(
+        p.x
+          .mul(5)
+          .sub(U.uTime.mul(+beat(9)))
+          .add(float(instanceIndex).mul(2.4)),
+      ).mul(0.05);
+      return vec3(p.x, p.y, p.z.add(wag.mul(float(0.6).sub(p.x))));
+    },
+    colour: ({ local }) => ({
+      c: TSL.mix(TSL.vec3(0.95, 1, 1), TSL.vec3(0.16, 0.3, 0.36), TSL.smoothstep(-0.04, 0.07, local.y)),
+    }),
+  });
   const shoals = [0, 1].map((i) => {
     const m = new THREE.InstancedMesh(fishGeo, fishMat, FN);
     m.frustumCulled = false;
@@ -145,14 +183,35 @@ const sea3 = (function () {
       g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
       const m = new THREE.InstancedMesh(
         g,
-        shaded(
-          `float ph=uTime*${beat(1.7)}+instanceMatrix[3].z;
-      p.xz*=1.+.16*sin(ph)*smoothstep(.5,0.,p.y);p.x+=sin(uTime*${beat(1.1)}+p.y*2.2+ph)*.12*max(-p.y,0.);
-      vW=(modelMatrix*instanceMatrix*vec4(p,1.)).xyz;`,
-          `if(vL.y>-.08){n=normalize(vec3(vL.x,vL.y*1.2+.05,vL.z));if(dot(n,to)>0.)n=-n;}
-       c=vec3(1.05,.95,1.15);alpha=(.2+.5*pow(1.-abs(dot(n,to)),2.))*exp(-dw*uMurk*1.4);`,
-          { transparent: true, depthWrite: false },
-        ),
+        shaded({
+          deform: (p) => {
+            const { float, vec3, sin, max, smoothstep, instanceIndex } = TSL;
+            const ph = U.uTime.mul(+beat(1.7)).add(float(instanceIndex).mul(1.7));
+            const pulse = sin(ph)
+              .mul(0.16)
+              .mul(float(1).sub(smoothstep(0, 0.5, p.y)))
+              .add(1);
+            const sway = sin(U.uTime.mul(+beat(1.1)).add(p.y.mul(2.2)).add(ph))
+              .mul(0.12)
+              .mul(max(p.y.negate(), 0));
+            return vec3(p.x.mul(pulse).add(sway), p.y, p.z.mul(pulse));
+          },
+          colour: ({ to, n, dw, local }) => {
+            const { float, vec3, abs, dot, exp, pow, normalize, select } = TSL;
+            const dome0 = normalize(vec3(local.x, local.y.mul(1.2).add(0.05), local.z)),
+              dome = select(dot(dome0, to).greaterThan(0), dome0.negate(), dome0);
+            const nn = select(local.y.greaterThan(-0.08), dome, n);
+            const rim = pow(float(1).sub(abs(dot(nn, to))), 2)
+              .mul(0.5)
+              .add(0.2);
+            return {
+              c: vec3(1.05, 0.95, 1.15),
+              n: nn,
+              alpha: rim.mul(exp(dw.negate().mul(U.uMurk).mul(1.4))),
+            };
+          },
+          extra: { transparent: true, depthWrite: false },
+        }),
         JN,
       );
       m.frustumCulled = false;
@@ -218,12 +277,35 @@ const sea3 = (function () {
         ],
       ],
     ),
-    shaded(
-      `float tail=max(0.,1.5-p.x);p.y+=sin(uTime*${beat(1.15)}+p.x*.28)*tail*tail*.014;vW=(modelMatrix*vec4(p,1.)).xyz;`,
-      `float g=step(vL.y,-.35)*(.55+.45*sin(vL.z*16.))*smoothstep(-1.,3.,vL.x);
-       c=mix(vec3(.17,.23,.28),vec3(.62,.68,.7),smoothstep(-.1,-.8,vL.y)*.8);c*=1.-.35*g;
-       n=normalize(vec3(n.x,n.y+.25,n.z));`,
-    ),
+    shaded({
+      deform: (p) => {
+        const { float, vec3, max, sin } = TSL;
+        const tail = max(float(1.5).sub(p.x), 0);
+        return vec3(
+          p.x,
+          p.y.add(
+            sin(U.uTime.mul(+beat(1.15)).add(p.x.mul(0.28)))
+              .mul(tail)
+              .mul(tail)
+              .mul(0.014),
+          ),
+          p.z,
+        );
+      },
+      colour: ({ n, local }) => {
+        const { float, vec3, mix, sin, step, smoothstep, normalize } = TSL;
+        const grooves = step(local.y, -0.35)
+          .mul(sin(local.z.mul(16)).mul(0.45).add(0.55))
+          .mul(smoothstep(-1, 3, local.x));
+        const belly = float(1)
+          .sub(smoothstep(-0.8, -0.1, local.y))
+          .mul(0.8);
+        return {
+          c: mix(vec3(0.17, 0.23, 0.28), vec3(0.62, 0.68, 0.7), belly).mul(float(1).sub(grooves.mul(0.35))),
+          n: normalize(vec3(n.x, n.y.add(0.25), n.z)),
+        };
+      },
+    }),
   );
   whale.frustumCulled = false;
   whale.visible = false;
@@ -232,25 +314,60 @@ const sea3 = (function () {
     whaleRun = null;
 
   /* shafts of sunlight hanging from the surface */
-  const rayMat = new THREE.ShaderMaterial({
-    uniforms: U,
+  const rayMat = new THREE.NodeMaterial();
+  Object.assign(rayMat, {
     transparent: true,
     depthWrite: false,
+    fog: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
-    vertexShader: `uniform vec3 uSunDir;varying vec2 vUv;varying vec3 vW;varying float vS;
-    void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vec2 lean=uSunDir.xz/1.333;
-      w.xz-=lean/sqrt(max(1.-dot(lean,lean),.2))*-w.y*.8;vS=modelMatrix[3].x*.13+modelMatrix[3].z*.37;vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader:
-      SKY_GLSL +
-      `varying vec2 vUv;varying vec3 vW;varying float vS;
-    void main(){
-      float s=texture2D(uRip,vec2(vUv.x*.22+vS,uTime*.012+vS)).b*texture2D(uRip,vec2(vUv.x*.5-vS,uTime*.02)).b;
-      float a=smoothstep(.2,.55,s)*pow(sin(vUv.x*3.1416),2.)*smoothstep(0.,.6,vUv.y)*smoothstep(1.,.82,vUv.y);
-      float dw=length(vW-cameraPosition);
-      a*=smoothstep(12.,40.,dw)*exp(-dw*uMurk*.8)*(1.-uOver*.85)*smoothstep(.02,.3,uSunDir.y);
-      gl_FragColor=vec4(vec3(.5,.95,1.)*sunlit(vW.y)*a*.22,1.);}`,
   });
+  const rayW = TSL.varyingProperty("vec3", "rW"),
+    rayS = TSL.varyingProperty("float", "rS");
+  rayMat.vertexNode = TSL.Fn(() => {
+    const {
+      float,
+      vec2,
+      vec4,
+      max,
+      dot,
+      sqrt,
+      positionGeometry,
+      modelWorldMatrix,
+      modelPosition,
+      cameraViewMatrix,
+      cameraProjectionMatrix,
+    } = TSL;
+    const w = modelWorldMatrix.mul(vec4(positionGeometry, 1)),
+      lean = U.uSunDir.xz.div(1.333);
+    const slant = lean
+      .div(sqrt(max(float(1).sub(dot(lean, lean)), 0.2)))
+      .mul(w.y.negate())
+      .mul(0.8);
+    const at = vec4(w.x.sub(slant.x), w.y, w.z.sub(slant.y), 1);
+    rayW.assign(at.xyz);
+    rayS.assign(modelPosition.x.mul(0.13).add(modelPosition.z.mul(0.37)));
+    return cameraProjectionMatrix.mul(cameraViewMatrix).mul(at);
+  })();
+  rayMat.fragmentNode = TSL.Fn(() => {
+    const { float, vec2, vec3, vec4, exp, pow, sin, length, smoothstep, texture, uv, cameraPosition } = TSL;
+    const one = float(1),
+      q = uv();
+    const s = texture(ripples, vec2(q.x.mul(0.22).add(rayS), U.uTime.mul(0.012).add(rayS))).b.mul(
+      texture(ripples, vec2(q.x.mul(0.5).sub(rayS), U.uTime.mul(0.02))).b,
+    );
+    let a = smoothstep(0.2, 0.55, s)
+      .mul(pow(sin(q.x.mul(3.1416)), 2))
+      .mul(smoothstep(0, 0.6, q.y))
+      .mul(one.sub(smoothstep(0.82, 1, q.y)));
+    const dw = length(rayW.sub(cameraPosition));
+    a = a
+      .mul(smoothstep(12, 40, dw))
+      .mul(exp(dw.negate().mul(U.uMurk).mul(0.8)))
+      .mul(one.sub(U.uOver.mul(0.85)))
+      .mul(smoothstep(0.02, 0.3, U.uSunDir.y));
+    return vec4(vec3(0.5, 0.95, 1).mul(sunlit(rayW.y)).mul(a).mul(0.22), 1);
+  })();
   const rayGeo = new THREE.PlaneGeometry(1, 1);
   rayGeo.translate(0, -0.5, 0);
   const rays = Array.from({ length: 22 }, () => {
@@ -271,38 +388,48 @@ const sea3 = (function () {
     3 * Math.sin(K * 5 * X + 2 * Math.sin(z * 0.017)) * Math.sin(z * 0.041 + 1.3) +
     1.7 * Math.sin(K * 15 * X + z * 0.071) +
     0.8 * Math.sin(K * 33 * X - z * 0.17);
-  const onBed = (mat) => {
-    mat.fragmentShader = mat.fragmentShader
-      .replace("varying vec3 vW,vL;", "uniform float uRun,uSink;varying vec3 vW,vL;")
-      .replace("exp(-dw*uMurk)),alpha)", "exp(-dw*uMurk*.75)),alpha)")
-      .replace(
-        "gl_FragColor=",
-        "c=mix(c,vec3(dot(c,vec3(.25,.55,.45)))*vec3(.82,1.,1.08),.62);\n      gl_FragColor=",
-      );
-    return mat;
-  };
   const floorMesh = new THREE.Mesh(
     (() => {
       const g = new THREE.PlaneGeometry(640, 640, 200, 200);
       g.rotateX(-Math.PI / 2);
       return g;
     })(),
-    onBed(
-      shaded(
-        `p.y=floorH(p.x+uRun,p.z);vW=p;`,
-        `float X=vW.x+uRun;
-       float grain=texture2D(uRip,vec2(X,vW.z)/32.).b, rocky=smoothstep(.46,.64,texture2D(uRip,vec2(X,vW.z)/128.).b);
-       float ripple=.5+.5*sin(${K * 330}*X+vW.z*.7+grain*3.+2.*sin(vW.z*.11));
-       c=mix(vec3(.8,.73,.56)*(.91+.16*ripple),vec3(.5,.5,.44),rocky*.7)*(.86+.28*grain);
-       float shadow=exp(-(vW.x*vW.x/1500.+vW.z*vW.z/80.))*clamp(1.-(uSink-6.25-vW.y)/45.,0.,1.);   /* her own shadow */
-       c*=2.7*(1.-.6*shadow);`,
-      ),
-    ),
-  );
-  floorMesh.material.vertexShader = floorMesh.material.vertexShader.replace(
-    "void main(){",
-    `float floorH(float X,float z){const float K=${K};return -148.5+3.*sin(K*5.*X+2.*sin(z*.017))*sin(z*.041+1.3)+1.7*sin(K*15.*X+z*.071)+.8*sin(K*33.*X-z*.17);}
-    void main(){`,
+    shaded({
+      bed: true,
+      place: (p) => {
+        const { vec3, sin } = TSL;
+        const X = p.x.add(U.uRun),
+          z = p.z;
+        const y = sin(X.mul(K * 5).add(sin(z.mul(0.017)).mul(2)))
+          .mul(sin(z.mul(0.041).add(1.3)))
+          .mul(3)
+          .add(sin(X.mul(K * 15).add(z.mul(0.071))).mul(1.7))
+          .add(sin(X.mul(K * 33).sub(z.mul(0.17))).mul(0.8))
+          .sub(148.5);
+        return vec3(p.x, y, p.z);
+      },
+      colour: ({ at }) => {
+        const { float, vec2, vec3, mix, sin, exp, clamp, smoothstep, texture } = TSL;
+        const X = at.x.add(U.uRun),
+          xz = vec2(X, at.z);
+        const grain = texture(ripples, xz.div(32)).b,
+          rocky = smoothstep(0.46, 0.64, texture(ripples, xz.div(128)).b);
+        const ripple = sin(
+          X.mul(K * 330)
+            .add(at.z.mul(0.7))
+            .add(grain.mul(3))
+            .add(sin(at.z.mul(0.11)).mul(2)),
+        )
+          .mul(0.5)
+          .add(0.5);
+        const sand = vec3(0.8, 0.73, 0.56).mul(ripple.mul(0.16).add(0.91));
+        const c = mix(sand, vec3(0.5, 0.5, 0.44), rocky.mul(0.7)).mul(grain.mul(0.28).add(0.86));
+        const shadow = exp(at.x.mul(at.x).div(1500).add(at.z.mul(at.z).div(80)).negate()).mul(
+          clamp(float(1).sub(U.uSink.sub(6.25).sub(at.y).div(45)), 0, 1),
+        ); /* her own shadow */
+        return { c: c.mul(2.7).mul(float(1).sub(shadow.mul(0.6))) };
+      },
+    }),
   );
   floorMesh.frustumCulled = false;
   group.add(floorMesh);
@@ -369,13 +496,13 @@ const sea3 = (function () {
     grow(0, 0, 0, 0.8, 0.09, 4);
   });
   const beds = [
-    [boulder, "vec3(.5,.52,.48)", 170, 0.8, 5.5, 0.1],
-    [sponge, "vec3(1.35,1.3,1.)", 150, 0.8, 2.6, 0],
-    [fan, "vec3(1.1,.62,.66)", 120, 1, 2.8, 0],
+    [boulder, [0.5, 0.52, 0.48], 170, 0.8, 5.5, 0.1],
+    [sponge, [1.35, 1.3, 1], 150, 0.8, 2.6, 0],
+    [fan, [1.1, 0.62, 0.66], 120, 1, 2.8, 0],
   ].map(([geo, col, n, lo, hi, lift]) => {
     const m = new THREE.InstancedMesh(
       geo,
-      onBed(shaded(`vW=(modelMatrix*instanceMatrix*vec4(p,1.)).xyz;`, `c=${col}*2.3;`)),
+      shaded({ bed: true, colour: () => ({ c: TSL.vec3(...col).mul(2.3) }) }),
       n,
     );
     m.frustumCulled = false;
@@ -394,22 +521,24 @@ const sea3 = (function () {
 
   /* specks and bubbles */
   function dots(n, size, color, opacity) {
-    const g = new THREE.BufferGeometry(),
-      a = new Float32Array(n * 3).fill(-9999);
-    g.setAttribute("position", new THREE.BufferAttribute(a, 3));
-    const m = new THREE.PointsMaterial({
+    const a = new Float32Array(n * 3).fill(-9999),
+      attr = new THREE.InstancedBufferAttribute(a, 3);
+    attr.setUsage(THREE.DynamicDrawUsage);
+    const m = new THREE.SpriteNodeMaterial({
       map: soft,
       color,
-      size,
       transparent: true,
       opacity,
       depthWrite: false,
     });
-    const p = new THREE.Points(g, m);
+    m.positionNode = TSL.instancedDynamicBufferAttribute(attr, "vec3");
+    m.scaleNode = spanOf(size);
+    const p = new THREE.Sprite(m);
+    p.count = n;
     p.frustumCulled = false;
     p.renderOrder = 5;
     group.add(p);
-    return { a, g, m };
+    return { a, attr, m };
   }
   const SN = 1100,
     BOX = 56,
@@ -462,7 +591,7 @@ const sea3 = (function () {
           bub.a[k + 2] = b.p.z;
         } else bub.a[k + 1] = -9999;
       });
-      bub.g.attributes.position.needsUpdate = true;
+      bub.attr.needsUpdate = true;
       flakes.forEach((f, i) => {
         f.x += flow * dt + Math.sin(T * 0.3 + i) * dt * 0.05;
         f.y -= dt * 0.05;
@@ -470,7 +599,7 @@ const sea3 = (function () {
         snow.a[i * 3 + 1] = Math.min(wrap(f.y, c.y, BOX / 2), -0.5);
         snow.a[i * 3 + 2] = wrap(f.z, c.z, BOX / 2);
       });
-      snow.g.attributes.position.needsUpdate = true;
+      snow.attr.needsUpdate = true;
       waterTint(tint, c.y, 0.75);
       snow.m.color.copy(tint).multiplyScalar(1.5).addScalar(0.05);
       bub.m.color.copy(tint).multiplyScalar(2).addScalar(0.09);
@@ -702,74 +831,158 @@ const rig = (function () {
         }
       });
     });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("aSeed", new THREE.Float32BufferAttribute(seed, 4));
-    g.setAttribute("aMeta", new THREE.Float32BufferAttribute(meta, 3));
+    const quad = new THREE.PlaneGeometry(1, 1),
+      g = new THREE.InstancedBufferGeometry();
+    g.index = quad.index;
+    g.setAttribute("position", quad.attributes.position);
+    g.setAttribute("uv", quad.attributes.uv);
+    g.setAttribute("aSeed", new THREE.InstancedBufferAttribute(new Float32Array(seed), 4));
+    g.setAttribute("aMeta", new THREE.InstancedBufferAttribute(new Float32Array(meta), 3));
+    g.instanceCount = meta.length / 3;
     const u = {
-      uSpin: { value: 0 },
-      uOmega: { value: 0 },
-      uWake: { value: 0 },
-      uK: { value: 0 },
-      uClock: { value: 0 },
-      uPx: { value: 800 },
-      uCol: { value: C(0xffffff) },
-      uMurk: U.uMurk,
+      uSpin: TSL.uniform(0),
+      uOmega: TSL.uniform(0),
+      uWake: TSL.uniform(0),
+      uK: TSL.uniform(0),
+      uClock: TSL.uniform(0),
+      uCol: TSL.uniform(C(0xffffff)),
     };
-    const m = new THREE.ShaderMaterial({
-      uniforms: u,
-      transparent: true,
-      depthWrite: false,
-      vertexShader: `attribute vec4 aSeed;attribute vec3 aMeta;
-        uniform float uSpin,uOmega,uWake,uK,uClock,uPx,uMurk;varying float vA;
-        void main(){
-          float side=aMeta.x, blade=aMeta.y, kind=aMeta.z;
-          float last=mix(.7,2.2,uK);                              /* how long a trail stays */
-          float age=fract(aSeed.x+uClock/2.2)*2.2;
-          vec3 jit=(vec3(aSeed.y,aSeed.z,aSeed.w)-.5);
-          float r, turn, x, lift=0., size, a;
-          if(kind<.5){                                             /* tip corkscrews */
-            r=${RS.toFixed(3)}*(.99-.2*smoothstep(0.,.9,age));
-            turn=side*(uSpin-uOmega*age-.1)+blade*${(TAU / 3).toFixed(5)};
-            x=${(SX - 0.16).toFixed(2)}-uWake*age; lift=.12*age*age;
-            size=(.045+.075*age)*(.6+.8*aSeed.w); a=.55*(1.-smoothstep(last*.3,last,age));
-            jit*=.035+.16*age+.2*age*age;
-          }else if(kind<1.5){                                      /* off the hub, at Full */
-            r=.04+.12*age*aSeed.y; turn=side*(uSpin-uOmega*age)*.5+aSeed.z*6.283;
-            x=${(SX - 0.66).toFixed(2)}-uWake*age;
-            size=.06+.07*age; a=.7*smoothstep(.65,.95,uK)*(1.-smoothstep(.3,last*.6,age));
-            jit*=.04+.12*age;
-          }else if(kind<2.5){                                      /* loose wake */
-            r=sqrt(aSeed.y)*(.9+.35*age); turn=aSeed.z*6.283+side*(uSpin-uOmega*age)*.25;
-            x=${(SX - 0.5).toFixed(2)}-uWake*age*(.8+.3*aSeed.w); lift=.3*age*age;
-            size=.04+.05*age; a=.3*smoothstep(.12,.5,age)*(1.-smoothstep(last*.4,last,age));
-            jit*=.3+.5*age;
-          }else{                                                   /* froth riding on the blades */
-            r=mix(.62,1.05,sqrt(aSeed.y));
-            turn=side*(uSpin-.1+.12-aSeed.z*.55)+blade*${(TAU / 3).toFixed(5)};
-            x=${SX.toFixed(2)}+(aSeed.w-.5)*.22-.1;
-            size=.05; a=.6*smoothstep(.45,.9,uK)*(.4+.6*fract(aSeed.x*7.+uClock*9.));
-            jit*=.05;
-          }
-          vec3 p=vec3(x,${SY.toFixed(2)}+r*cos(turn)+lift,side*${SZ.toFixed(2)}+r*sin(turn))+jit;
-          vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
-          gl_PointSize=min(uPx*.016,size*uPx/max(1.,-mv.z));
-          vA=a*smoothstep(0.,.25,uK)*smoothstep(1.5,8.,-mv.z)*exp(-length(mv.xyz)*uMurk*.8);
-        }`,
-      fragmentShader: `uniform vec3 uCol;varying float vA;
-        void main(){
-          float d=length(gl_PointCoord-.5)*2.;if(d>1.||vA<.004)discard;
-          float rim=smoothstep(.35,.75,d)*(1.-smoothstep(.75,1.,d));
-          gl_FragColor=vec4(uCol,vA*((1.-d*d)*.6+rim*.55));
-        }`,
-    });
-    const pts = new THREE.Points(g, m);
+    const m = new THREE.NodeMaterial();
+    Object.assign(m, { transparent: true, depthWrite: false, fog: false });
+    const vA = TSL.varyingProperty("float", "cA");
+    m.vertexNode = TSL.Fn(() => {
+      const {
+        float,
+        vec3,
+        vec4,
+        attribute,
+        max,
+        min,
+        mix,
+        pow,
+        exp,
+        fract,
+        sqrt,
+        sin,
+        cos,
+        length,
+        smoothstep,
+        If,
+        positionGeometry,
+        modelViewMatrix,
+        cameraProjectionMatrix,
+      } = TSL;
+      const one = float(1),
+        aSeed = attribute("aSeed", "vec4"),
+        aMeta = attribute("aMeta", "vec3");
+      const side = aMeta.x,
+        blade = aMeta.y,
+        kind = aMeta.z;
+      const last = mix(float(0.7), float(2.2), u.uK); /* how long a trail stays */
+      const age = fract(aSeed.x.add(u.uClock.div(2.2))).mul(2.2);
+      const jit = vec3(aSeed.y, aSeed.z, aSeed.w).sub(0.5).toVar();
+      const r = float(0).toVar(),
+        turn = float(0).toVar(),
+        x = float(0).toVar(),
+        lift = float(0).toVar(),
+        size = float(0).toVar(),
+        a = float(0).toVar();
+      const fade = (from, to) => one.sub(smoothstep(from, to, age));
+      const third = blade.mul(TAU / 3);
+      If(kind.lessThan(0.5), () => {
+        /* tip corkscrews */
+        r.assign(
+          float(0.99)
+            .sub(smoothstep(0, 0.9, age).mul(0.2))
+            .mul(RS),
+        );
+        turn.assign(side.mul(u.uSpin.sub(u.uOmega.mul(age)).sub(0.1)).add(third));
+        x.assign(float(SX - 0.16).sub(u.uWake.mul(age)));
+        lift.assign(age.mul(age).mul(0.12));
+        size.assign(age.mul(0.075).add(0.045).mul(aSeed.w.mul(0.8).add(0.6)));
+        a.assign(fade(last.mul(0.3), last).mul(0.55));
+        jit.mulAssign(age.mul(0.16).add(age.mul(age).mul(0.2)).add(0.035));
+      })
+        .ElseIf(kind.lessThan(1.5), () => {
+          /* off the hub, at Full */
+          r.assign(age.mul(aSeed.y).mul(0.12).add(0.04));
+          turn.assign(
+            side
+              .mul(u.uSpin.sub(u.uOmega.mul(age)))
+              .mul(0.5)
+              .add(aSeed.z.mul(6.283)),
+          );
+          x.assign(float(SX - 0.66).sub(u.uWake.mul(age)));
+          size.assign(age.mul(0.07).add(0.06));
+          a.assign(
+            smoothstep(0.65, 0.95, u.uK)
+              .mul(fade(float(0.3), last.mul(0.6)))
+              .mul(0.7),
+          );
+          jit.mulAssign(age.mul(0.12).add(0.04));
+        })
+        .ElseIf(kind.lessThan(2.5), () => {
+          /* loose wake */
+          r.assign(sqrt(aSeed.y).mul(age.mul(0.35).add(0.9)));
+          turn.assign(aSeed.z.mul(6.283).add(side.mul(u.uSpin.sub(u.uOmega.mul(age))).mul(0.25)));
+          x.assign(float(SX - 0.5).sub(u.uWake.mul(age).mul(aSeed.w.mul(0.3).add(0.8))));
+          lift.assign(age.mul(age).mul(0.3));
+          size.assign(age.mul(0.05).add(0.04));
+          a.assign(
+            smoothstep(0.12, 0.5, age)
+              .mul(fade(last.mul(0.4), last))
+              .mul(0.3),
+          );
+          jit.mulAssign(age.mul(0.5).add(0.3));
+        })
+        .Else(() => {
+          /* froth riding on the blades */
+          r.assign(mix(float(0.62), float(1.05), sqrt(aSeed.y)));
+          turn.assign(side.mul(u.uSpin.sub(0.1).add(0.12).sub(aSeed.z.mul(0.55))).add(third));
+          x.assign(
+            aSeed.w
+              .sub(0.5)
+              .mul(0.22)
+              .add(SX - 0.1),
+          );
+          size.assign(0.05);
+          a.assign(
+            smoothstep(0.45, 0.9, u.uK)
+              .mul(
+                fract(aSeed.x.mul(7).add(u.uClock.mul(9)))
+                  .mul(0.6)
+                  .add(0.4),
+              )
+              .mul(0.6),
+          );
+          jit.mulAssign(0.05);
+        });
+      const p = vec3(x, r.mul(cos(turn)).add(SY).add(lift), side.mul(SZ).add(r.mul(sin(turn)))).add(jit);
+      const mv = modelViewMatrix.mul(vec4(p, 1)),
+        depth = mv.z.negate();
+      const wide = min(size, max(depth, 1).mul(0.016));
+      vA.assign(
+        a
+          .mul(smoothstep(0, 0.25, u.uK))
+          .mul(smoothstep(1.5, 8, depth))
+          .mul(exp(length(mv.xyz).mul(U.uMurk).mul(-0.8))),
+      );
+      const corner = positionGeometry.xy.mul(wide);
+      return cameraProjectionMatrix.mul(vec4(mv.x.add(corner.x), mv.y.add(corner.y), mv.z, 1));
+    })();
+    m.fragmentNode = TSL.Fn(() => {
+      const { float, vec4, length, smoothstep, uv, Discard } = TSL;
+      const d = length(uv().sub(0.5)).mul(2);
+      Discard(d.greaterThan(1).or(vA.lessThan(0.004)));
+      const rim = smoothstep(0.35, 0.75, d).mul(float(1).sub(smoothstep(0.75, 1, d)));
+      return vec4(u.uCol, vA.mul(float(1).sub(d.mul(d)).mul(0.6).add(rim.mul(0.55))));
+    })();
+    const pts = new THREE.Mesh(g, m);
     pts.frustumCulled = false;
     pts.renderOrder = 5;
     pts.visible = false;
     pts.userData.live = true;
     boat.add(pts);
-    const size = new THREE.Vector2();
     return {
       pts,
       u,
@@ -789,7 +1002,6 @@ const rig = (function () {
         u.uClock.value = (u.uClock.value + dt) % 2200;
         pts.visible = below && u.uK.value > 0.02;
         if (!pts.visible) return;
-        u.uPx.value = (renderer.getDrawingBufferSize(size).y * 0.5) / Math.tan((camera.fov * Math.PI) / 360);
         const c = waterTint(u.uCol.value, camera.position.y, 0.75).multiplyScalar(1.7).addScalar(0.1),
           grey = c.r * 0.25 + c.g * 0.55 + c.b * 0.2;
         c.setRGB(

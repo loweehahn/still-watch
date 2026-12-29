@@ -240,10 +240,10 @@ function updateSky() {
   sun.position.copy(day ? U.uSunDir.value : moonward).multiplyScalar(100);
   if (!day) sun.position.y = Math.max(sun.position.y, 6);
   sun.color.copy(day ? U.uSunCol.value : C(0x8fa8d0));
-  sun.intensity = (day ? lerp(lamp, 1.05, smooth(-0.04, 0.2, el)) : lamp) * (1 - wx.over * 0.65);
+  sun.intensity = (day ? lerp(lamp, 1.05, smooth(-0.04, 0.2, el)) : lamp) * (1 - wx.over * 0.65) * Math.PI;
   amb.color.copy(U.uZenith.value).lerp(U.uHorizon.value, 0.5);
   amb.groundColor.setHex(0x0e232c).multiplyScalar(0.4 + dayness);
-  amb.intensity = lerp(0.7, 1.05, dayness) * lerp(1, lerp(0.7, 1.3, m), night);
-  fill.intensity = lerp(0.25, 0.38, dayness) * lerp(1, lerp(0.5, 1.3, m), night);
+  amb.intensity = lerp(0.7, 1.05, dayness) * lerp(1, lerp(0.7, 1.3, m), night) * Math.PI;
+  fill.intensity = lerp(0.25, 0.38, dayness) * lerp(1, lerp(0.5, 1.3, m), night) * Math.PI;
   scene.fog.color.copy(U.uHorizon.value);
 }

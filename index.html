@@ -185,33 +185,61 @@
     </div>
 
     <div id="fail">
-      This scene needs WebGL and the 3D library, and one of them did not load. Reload the page, or try another
-      browser.
+      This scene needs WebGPU or WebGL 2 and the 3D library, and one of them did not load. Reload the page, or
+      try another browser.
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="js/settings.js"></script>
-    <script src="js/dive-model.js"></script>
-    <script src="js/saved-state.js"></script>
-    <script src="js/sea.js"></script>
-    <script src="js/sky-ocean.js"></script>
-    <script src="js/submarine.js"></script>
-    <script src="js/crew.js"></script>
-    <script src="js/spray.js"></script>
-    <script src="js/wildlife.js"></script>
-    <script src="js/ships-log.js"></script>
-    <script src="js/camera.js"></script>
-    <script src="js/moon.js"></script>
-    <script src="js/sound.js"></script>
-    <script src="js/controls.js"></script>
-    <script src="js/weather.js"></script>
-    <script src="js/save-file.js"></script>
-    <script src="js/underwater.js"></script>
-    <script src="js/diving.js"></script>
-    <script src="js/rough-seas.js"></script>
-    <script src="js/supply-boat.js"></script>
-    <script src="js/waterline.js"></script>
-    <script src="js/graphics.js"></script>
-    <script src="js/main.js"></script>
+    <script type="module">
+      /* three.js draws with WebGPU, or with WebGL 2 where there is none. Add ?webgl to the address to force
+         the second. The app's own scripts start once the renderer is ready, in this order. */
+      try {
+        const three = await import("https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js");
+        three.ColorManagement.enabled = false; /* the colours were chosen as they are shown */
+        window.THREE = Object.assign({}, three);
+        const gfx = new THREE.WebGPURenderer({
+          canvas: document.getElementById("sea"),
+          antialias: true,
+          alpha: false,
+          powerPreference: "high-performance",
+          forceWebGL: location.search.includes("webgl"),
+        });
+        await gfx.init();
+        gfx.outputColorSpace = THREE.LinearSRGBColorSpace;
+        window.gfx = gfx;
+      } catch (e) {
+        document.getElementById("fail").style.display = "grid";
+        throw e;
+      }
+      for (const name of [
+        "settings",
+        "dive-model",
+        "saved-state",
+        "sea",
+        "sky-ocean",
+        "submarine",
+        "crew",
+        "spray",
+        "wildlife",
+        "ships-log",
+        "camera",
+        "moon",
+        "sound",
+        "controls",
+        "weather",
+        "save-file",
+        "underwater",
+        "diving",
+        "rough-seas",
+        "supply-boat",
+        "waterline",
+        "graphics",
+        "main",
+      ]) {
+        const script = document.createElement("script");
+        script.src = "js/" + name + ".js";
+        script.async = false;
+        document.body.append(script);
+      }
+    </script>
   </body>
 </html>
