@@ -57,7 +57,7 @@ input[type=range]{width:170px;accent-color:var(--brass);margin:0;height:28px}
 #met form{display:flex;gap:3px}
 #met input{font:400 13px var(--body);color:var(--text);background:transparent;border:1px solid var(--line);border-radius:4px;padding:5px 8px;width:140px}
 #met a{color:var(--brass)}
-button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
+button:disabled,button[aria-disabled="true"]{opacity:.4;cursor:default;border-color:var(--line)}
 #paused{position:fixed;left:50%;top:32%;transform:translate(-50%,-50%);padding:10px 18px;border-radius:8px;background:rgba(4,14,18,.8);color:var(--text);pointer-events:none;z-index:9}
 #paused[hidden]{display:none}
 #book{position:fixed;top:16px;right:16px;bottom:16px;width:min(400px,calc(100vw - 32px));z-index:8;display:flex;flex-direction:column;
@@ -113,6 +113,7 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
     <div><span>Battery</span><b id="rBatt">100%</b></div>
     <div><span>Oxygen</span><b id="rO2">20.9%</b></div>
     <div><span>CO₂</span><b id="rCO2">0.04%</b></div>
+    <div><span>Comp. air</span><b id="rAir">100%</b></div>
   </div>
 </header>
 
@@ -186,7 +187,8 @@ const WEATHER={
    Displacement 1,621 t surfaced and 1,819 t submerged, so the main ballast tanks take 198 t.
    Battery: 372 cells, 44 MAL 740, 3 x 11,300 Ah. The US Navy design study gives one charge as
    365 miles at 5 kn or 110 miles at 10 kn, and a 1 h 8 min discharge at full power (about 16.5 kn).
-   Design depth 135 m. Negative tank size, valve timings and the hotel load are estimates. */
+   Design depth 135 m. Valve timings and the hotel load are estimates. The study says the planned negative
+   (quick-dive) tank was dropped, so she has none. */
 const DRAFT=6.25, PERISCOPE=15, DESIGN=135, BALLAST=198;
 const RUN={diesel:{Stop:0,Slow:4,Half:8,Full:14},electric:{Stop:0,Slow:5,Half:10,Full:16.5},snorkel:{Stop:0,Slow:5,Half:6,Full:12}};
 /* Fuel. The study gives 228 t of oil, 250 t with the regulating tank, for 15,500 miles at 10 kn or 11,150 at 12 kn.
@@ -206,6 +208,9 @@ const CREW=57, FRESH={o2:20.9,co2:.04}, AIR_M3=850;
 const CO2_RISE=CREW*.022/AIR_M3*100, O2_FALL=CREW*.025/AIR_M3*100;   /* per cent an hour, boat shut */
 const STORES=50*150/CREW;                                           /* hours the stores can hold the levels */
 const CLEAR=12;                                          /* seconds to get everyone below, or out again */
+/* Compressed air. The same study gives 23 flasks, two diesel compressors and one electric one. What a blow takes
+   and how fast they are refilled are estimates: a surfacing uses a little under 30%, a full charge takes an hour. */
+const BLOW_NEED=.3, BLOW_COST=.4, PUMP=1;     /* shares of a full charge; PUMP is per hour */
 function drainAt(kn){                      /* share of the battery used per hour: a power law through the trial figures */
   if(kn<.05)return HOTEL;
   const i=kn>10?1:0, [a,p]=DRAIN[i], [b,q]=DRAIN[i+1];
@@ -216,11 +221,13 @@ function chargeAt(level,kn,engine){        /* about five hours from flat, slowin
   return (1/4.2)*(level<.8?1:Math.max(.25,1-(level-.8)*3.75));
 }
 function makeDive(o){
-  const s={d:o.depth||DRAFT,v:0,pitch:0,tanks:o.depth?1:0,neg:0,trim:0,below:o.depth?1:0,engine:"diesel",phase:"surfaced",
+  const s={d:o.depth||DRAFT,v:0,pitch:0,tanks:o.depth?1:0,trim:0,below:o.depth?1:0,engine:"diesel",phase:"surfaced",
     batt:o.batt,snort:0,look:0,flooding:false,blowing:false,valve:false,dead:false,planes:0};
   if(o.depth){s.phase="submerged";s.engine="electric";}
   const given=(v,d)=>v===undefined?d:v;
-  s.fuel=given(o.fuel,1);s.airing=!o.depth;
+  s.fuel=given(o.fuel,1);s.airing=!o.depth;s.air=given(o.air,1);
+  /* too little to blow the tanks. A flat battery or foul air still brings her up, on the emergency reserve */
+  s.short=()=>s.tanks>=1&&s.air<BLOW_NEED&&!s.dead&&!s.foul;
   const diesels=()=>s.fuel>0;
   /* speed through the water for an engine order: with empty bunkers she can only creep on the surface */
   s.knots=(order,ease=1)=>{
@@ -241,6 +248,7 @@ function makeDive(o){
   /* open hatch or snorkel airs the boat in minutes; shut down, absorbers hold CO2 at 1% and bottles hold oxygen at 19% */
   s.breathe=hours=>{
     if(s.airing){
+      s.air=Math.min(1,s.air+PUMP*hours);                 /* compressors draw on the open hatch or snorkel */
       const k=1-Math.exp(-hours*15);s.co2+=(FRESH.co2-s.co2)*k;s.o2+=(FRESH.o2-s.o2)*k;return;}
     s.co2+=CO2_RISE*hours;s.o2-=O2_FALL*hours;
     const soak=Math.max(0,Math.min(s.co2-1,s.lime*STORES*CO2_RISE,3*CO2_RISE*hours)),   /* working at up to three times the crew's rate */
@@ -270,23 +278,24 @@ function makeDive(o){
         s.below=Math.min(1,s.below+dt/CLEAR);s.phase="clearing the bridge";     /* watch below, hatch shut, diesels stopped */
         if(s.below>=1)tell("vents");
       }else if(s.tanks<1){
-        s.tanks=toward(s.tanks,1,dt/14);s.neg=toward(s.neg,1,dt/5);
+        s.tanks=toward(s.tanks,1,dt/14);
         s.flooding=true;s.phase="flooding tanks";
         if(s.tanks>=1)tell("under");
       }else{
-        if(s.neg&&s.d>10.5){if(s.neg===1)tell("negative");s.neg=toward(s.neg,0,dt/6);s.blowing=s.neg>0;}
         s.phase=Math.abs(aim-s.d)>1.2?(aim>s.d?"going deeper":"coming up"):"submerged";
       }
     }else if(s.below||s.tanks){
-      s.neg=toward(s.neg,0,dt/6);
-      if(s.d>11&&s.tanks>=1&&!s.dead&&!s.foul&&s.look<6){          /* first a look round at periscope depth */
+      if(s.short()){aim=PERISCOPE;s.phase="short of air";}         /* she holds there until there is enough */
+      else if(s.d>11&&s.tanks>=1&&!s.dead&&!s.foul&&s.look<6){          /* first a look round at periscope depth */
         aim=PERISCOPE;s.phase="coming up";
         if(Math.abs(s.d-PERISCOPE)<1){if(!s.look)tell("look");s.look+=dt;s.phase="looking round";}
       }else{
         if(s.tanks>=1)tell("blow");
         aim=DRAFT;
         const air=s.d>8.4||s.tanks>.45;                    /* compressed air first, then the diesels' exhaust */
+        const was=s.tanks;
         s.tanks=toward(s.tanks,air?.3:0,dt/(air?15:60));
+        if(air)s.air=Math.max(0,s.air-(was-s.tanks)*BLOW_COST);
         s.blowing=s.tanks>0;s.phase=air?"blowing tanks":"clearing tanks with exhaust";
         if(s.d<8&&s.tanks<.45){
           if(s.below===1)tell("hatch");
@@ -309,11 +318,11 @@ function makeDive(o){
     /* planes only bite with way on; stopped, she is worked up and down with the trim tanks */
     const bite=U*U/(U*U+2.2);
     let wantPitch=0, wantTrim=0;
-    if(s.tanks>=1&&s.neg<.5){
+    if(s.tanks>=1){
       const most=Math.min(2.2,U*.2+.32), vd=Math.max(-most,Math.min(most,(aim-s.d)*.08));
       wantPitch=-vd/Math.max(U,1)*1.05;
       wantTrim=Math.max(-12,Math.min(12,(vd-s.v)*45*(1-bite*.6)));
-    }else if(s.flooding||s.neg>=.5)wantPitch=s.d<11?-.13:-.05;
+    }else if(s.flooding)wantPitch=s.d<11?-.13:-.05;
     else if(s.blowing&&s.d>8)wantPitch=.09;
     wantPitch=Math.max(-.21,Math.min(.21,wantPitch))*bite;
     s.planes=toward(s.planes,Math.max(-1,Math.min(1,(wantPitch-s.pitch)*9)),dt*.6);
@@ -321,7 +330,7 @@ function makeDive(o){
     s.trim=toward(s.trim,wantTrim,dt*2.5);
     if(s.tanks<1)s.trim=toward(s.trim,0,dt*4);
 
-    const sink=(s.tanks*BALLAST+s.neg*10+s.trim-BALLAST*surfaceShare(s.d))*9.81;
+    const sink=(s.tanks*BALLAST+s.trim-BALLAST*surfaceShare(s.d))*9.81;
     const lift=s.d>8?215*U*(-s.pitch*U-s.v):0;
     const drag=180*s.v*Math.abs(s.v)+(s.d<11?1500:60)*s.v;
     s.v+=(sink+lift-drag)/(1819*1.9)*dt;
@@ -362,7 +371,7 @@ const HOSTED=!!window.claude||/claude/i.test(location.hostname);
 const nowHour=()=>{const d=new Date();return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600};
 const LIVE=Object.assign({},WEATHER.Fair);               /* replaced by each weather report */
 const VIEWS=["Drift","Orbit","Tower","Bridge","Waterline","Gull","Periscope","Screws","Rendezvous"];
-const state={view:"Orbit",weather:"Fair",speed:"Half",rate:"My clock",hour:17.5,place:null,dive:"Surface",depth:60,snort:false,batt:1,co2:.04,o2:20.9,lime:1,oxy:1};
+const state={view:"Orbit",weather:"Fair",speed:"Half",rate:"My clock",hour:17.5,place:null,dive:"Surface",depth:60,snort:false,batt:1,co2:.04,o2:20.9,lime:1,oxy:1,air:1};
 try{Object.assign(state,JSON.parse(localStorage.getItem("still-watch")||"{}"))}catch(e){}
 if(!(state.weather==="Live"&&!HOSTED)&&!WEATHER[state.weather])state.weather="Fair";
 if(!state.v){state.v=2;state.rate="My clock";}          /* settings saved before the clock followed yours */
@@ -1432,19 +1441,19 @@ function glowTexture(shape){
 const haloShape=r=>.62/(1+Math.pow(r/.08,2))+.17*Math.pow(Math.max(0,1-r),2);haloShape.rays=true;
 const haloTex=glowTexture(haloShape), coreTex=glowTexture(r=>Math.exp(-Math.pow(r/.34,2.6)));
 const lamps=[];
-function lamp(x,y,z,color,size){
+function lamp(x,y,z,color,size,on=boat){          /* on: what the lamp is fitted to */
   const tint=new THREE.Color(color);
   const sprite=map=>{
     const s=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,fog:false,blending:THREE.AdditiveBlending}));
-    s.position.set(x,y,z);boat.add(s);return s;
+    s.position.set(x,y,z);on.add(s);return s;
   };
   const bulb=new THREE.Mesh(new THREE.SphereGeometry(.085,12,9),new THREE.MeshBasicMaterial({color}));
-  bulb.position.set(x,y,z);boat.add(bulb);
+  bulb.position.set(x,y,z);on.add(bulb);
   const base=new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,.1,10),new THREE.MeshStandardMaterial({color:0x1a2024,roughness:.6,metalness:.5}));
-  base.position.set(x,y-.11,z);boat.add(base);
+  base.position.set(x,y-.11,z);on.add(base);
   lamps.push({tint,size,bulb,halo:sprite(haloTex),core:sprite(coreTex),hot:tint.clone().lerp(new THREE.Color(0xffffff),.6),seed:lamps.length*2.3});
 }
-lamp(3.55,YT+8.2,0,0xfff1d0,1.5);lamp(3.2,YT+1.95,-1.54,0xff4534,1);lamp(3.2,YT+1.95,1.54,0x35e08a,1);
+lamp(3.55,YT+8.2,0,0xfff1d0,1.5,hoist.attack);lamp(3.2,YT+1.95,-1.54,0xff4534,1);lamp(3.2,YT+1.95,1.54,0x35e08a,1);
 lamp(-29.5,deckY(-29.5)+1.5,0,0xfff1d0,.9);
 const deckLight=new THREE.PointLight(0xffb45e,0,26,2);deckLight.position.set(2.9,6,0);boat.add(deckLight);
 
@@ -2668,15 +2677,15 @@ state.depth=clamp(Math.round(+state.depth)||60,20,DESIGN);
 state.batt=typeof state.batt==="number"?clamp(state.batt,0,1):1;
 if(state.batt<=0)state.dive="Surface";
 state.at=Number.isFinite(state.at)?state.at:Date.now();     /* the moment state.batt was last true */
-const AIR={co2:[0,8,.04],o2:[10,21,20.9],lime:[0,1,1],oxy:[0,1,1],fuel:[0,1,1]};
+const AIR={co2:[0,8,.04],o2:[10,21,20.9],lime:[0,1,1],oxy:[0,1,1],fuel:[0,1,1],air:[0,1,1]};
 Object.entries(AIR).forEach(([k,[lo,hi,d]])=>{state[k]=Number.isFinite(state[k])?clamp(state[k],lo,hi):d;});
 const wantDepth=()=>state.dive==="Set depth"?state.depth:PERISCOPE;
-const sub=makeDive({batt:state.batt,co2:state.co2,o2:state.o2,lime:state.lime,oxy:state.oxy,fuel:state.fuel,depth:state.dive==="Surface"?0:wantDepth()});
+const sub=makeDive({batt:state.batt,co2:state.co2,o2:state.o2,lime:state.lime,oxy:state.oxy,fuel:state.fuel,air:state.air,depth:state.dive==="Surface"?0:wantDepth()});
 cam.under=sub.d>11.5;                                       /* open where she already is, without swooping down */
 let sinkY=DRAFT-sub.d, topside=1, creakAt=20, camUnder=false;
 const TOLD={
   alarm:["Alarm! Clear the bridge.","klaxon"],vents:["Hatch shut, diesels stopped. Main vents open.","rush"],
-  under:["All tanks flooded. She is under.",0],negative:["Blow negative. Planes easing her level.","rush"],
+  under:["All tanks flooded. She is under.",0],
   look:["Periscope up. Taking a slow look round.",0],blow:["Blow main ballast.","rush"],
   hatch:["Bridge is clear of the water. Hatch open.",0],surfaced:["Surfaced. Diesels clearing the last of the tanks.",0],
   snorkel:["Snorkel up, diesels running. Charging batteries.",0],unsnorkel:["Diesels stopped, snorkel coming down.",0],
@@ -2825,7 +2834,11 @@ function stepRough(dt){
 
 group("dives",["Surface","Periscope depth","Set depth"],"dive",()=>diveOrdered());
 function order(n){$("dive-"+n.replace(/\s/g,"-")).click();}
+let lastDive=state.dive;
 function diveOrdered(){
+  if(state.dive==="Surface"&&sub.short()){
+    log("Not enough compressed air to surface. Go to periscope depth and raise the snorkel.");
+    order(lastDive==="Surface"?"Periscope depth":lastDive);return;}
   if(state.dive!=="Periscope depth")cam.peek=false;
   if(state.dive!=="Surface"&&sub.batt<.05&&sub.d<8){log("Not enough battery to dive. Let the diesels charge first.");order("Surface");return;}
   if(state.dive!=="Surface"&&(sub.co2>=3||sub.o2<=17)&&sub.d<8){log("Air the boat out first. A few minutes with the hatch open will do.");order("Surface");return;}
@@ -2833,7 +2846,7 @@ function diveOrdered(){
   if(state.dive==="Set depth"&&sub.d>9)log("New depth, "+state.depth+" metres.");
   if(state.dive==="Periscope depth"&&sub.d>18)log("Periscope depth.");
   if(state.dive==="Surface"&&sub.d>9)log("Stand by to surface.");
-  save();showPlant();
+  lastDive=state.dive;save();showPlant();
 }
 $("depth").value=state.depth;
 $("depth").oninput=e=>{state.depth=+e.target.value;$("depthOut").textContent=state.depth+" m";if(state.dive!=="Set depth")order("Set depth");save();};
@@ -2849,6 +2862,9 @@ function showPlant(){
   $("depthOut").textContent=state.depth+" m";
   $("rO2").textContent=sub.o2.toFixed(1)+"%";$("rO2").style.color=sub.o2<18?"#ff9b7a":"";
   $("rCO2").textContent=sub.co2.toFixed(sub.co2<.1?2:1)+"%";$("rCO2").style.color=sub.co2>=2?"#ff9b7a":"";
+  $("rAir").textContent=Math.floor(sub.air*100+.001)+"%";$("rAir").style.color=sub.air<BLOW_NEED?"#ff9b7a":"";
+  const stuck=sub.short(), up2=$("dive-Surface");
+  up2.setAttribute("aria-disabled",stuck);up2.title=stuck?"Needs "+BLOW_NEED*100+"% compressed air: snorkel at periscope depth":"";
   $("bStores").disabled=sub.d>=7.2||storesLeft()>=100;
   $("bSnort").disabled=!atPD&&!state.snort;$("bSnort").setAttribute("aria-pressed",!!state.snort);
   const up=chargeAt(sub.batt,revs,sub.engine), use=drainAt(revs);
@@ -2861,6 +2877,8 @@ function showPlant(){
     let h=0;if(up){h=sub.batt<.8?(.8-sub.batt)*4.2+1.55:4.2*Math.log(Math.max(1,(1-(sub.batt-.8)*3.75)/.27))/3.75;}
     t=(sub.engine==="snorkel"?"Diesels on the snorkel: ":"Diesels: ")+(sub.batt>.995?"batteries full.":up?"charging, full in about "+span(h)+".":"all power to the screws, no charging at this speed.");
   }
+  if(sub.air<1&&sub.airing)t+=" Compressors charging the air flasks.";
+  else if(sub.short())t+=" Too little compressed air to surface: snorkel to recharge.";
   if(rough.eased)t="Captain has eased the engines for the sea. "+t;
   else if(sub.d<8&&rough.loss>.04)t="Rough sea is costing about "+Math.round(rough.loss*100)+"% of her speed. "+t;
   if(sub.d>100)t+=" Seabed "+Math.round(-sub.d-sea3.floorUnder())+" m under the keel.";
