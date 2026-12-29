@@ -131,6 +131,17 @@ const REMARKS = {
     "The middle watch is quiet and long.",
     "The moon is somebody else's business tonight.",
   ],
+  moonlit: [
+    "The moon has laid a road across the water.",
+    "Bright enough on the bridge to read the chart by.",
+    "The watch can pick out every crest tonight.",
+    "Moonlight on the casing. Nobody wants a lamp.",
+  ],
+  moonless: [
+    "No moon to speak of. The watch goes by the stars.",
+    "So dark that the bow is only a rumour.",
+    "The stars have the sky to themselves tonight.",
+  ],
   dawn: [
     "Sky turning grey in the east.",
     "First light. The cook is already up.",
@@ -265,6 +276,8 @@ function remark() {
     top,
     under: sub.d > 9,
     night: top && dark,
+    moonlit: top && dark && moon.light > 0.45,
+    moonless: top && dark && moon.light < 0.06 && wx.over < 0.3 && wx.cloud < 0.6,
     dawn: top && Math.abs(h - daylight.rise - 0.5) < 1,
     rain: top && wx.rain > 0.3,
     fog: top && wx.fog > 0.008,

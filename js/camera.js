@@ -27,14 +27,17 @@ const cam = {
   bd: 7.5,
 }; /* sy, sp, sd: the look round the screws */
 const daylight = { rise: 6, set: 18 };
-function sunAngles(clockHour) {
+/* clock time on a day where sunrise reads as 6 and sunset as 18 */
+function solarHour(clockHour) {
   const len = (daylight.set - daylight.rise + 24) % 24 || 12,
     since = (clockHour - daylight.rise + 24) % 24;
-  const h =
-    (since < len ? 6 + (12 * since) / len : 18 + (12 * (since - len)) / (24 - len)) %
-    24; /* sunrise reads as 6, sunset as 18 */
-  return { e: Math.sin(((h - 6) / 12) * Math.PI) * 0.85, a: ((h - 12) / 12) * Math.PI * 0.7 };
+  return (since < len ? 6 + (12 * since) / len : 18 + (12 * (since - len)) / (24 - len)) % 24;
 }
+const skyAngles = (h) => ({
+  e: Math.sin(((h - 6) / 12) * Math.PI) * 0.85,
+  a: ((h - 12) / 12) * Math.PI * 0.7,
+});
+const sunAngles = (clockHour) => skyAngles(solarHour(clockHour));
 cam.yaw = sunAngles(state.hour).a + Math.PI + 0.55;
 function changeShot(name) {
   cam.shot = name;
@@ -207,11 +210,10 @@ let dayness = 1;
 function updateSky() {
   const { e, a } = sunAngles(state.hour),
     el = Math.sin(e);
-  const az = a - ((course - HOME_COURSE) * Math.PI) / 180; /* the sky swings round as she turns */
+  const turn = ((course - HOME_COURSE) * Math.PI) / 180,
+    az = a - turn; /* the sky swings round as she turns */
   U.uSunDir.value.set(Math.cos(e) * Math.cos(az), el, Math.cos(e) * Math.sin(az));
-  U.uMoonDir.value
-    .set(Math.cos(az + 2.4) * 0.85, clamp(-el, 0.06, 0.6), Math.sin(az + 2.4) * 0.85)
-    .normalize();
+  updateMoon(turn);
   let i = 0;
   while (i < KEYS.length - 2 && el > KEYS[i + 1][0]) i++;
   const A = KEYS[i],
@@ -225,14 +227,23 @@ function updateSky() {
   U.uHorizon.value.lerp(greyTmp.clone().multiplyScalar(1.12), wx.over * 0.8);
   U.uCloudCol.value.lerp(greyTmp.clone().multiplyScalar(0.82), wx.over * 0.8);
   U.uNight.value = 1 - smooth(-0.2, 0.02, el);
-  U.uDay.value = U.uLight.value = dayness;
-  const day = el > -0.04;
-  sun.position.copy(day ? U.uSunDir.value : U.uMoonDir.value).multiplyScalar(100);
+  /* after dark the moon sets how bright the night is: under half as bright without it, about twice with it full */
+  const night = 1 - smooth(-0.14, 0.1, el),
+    m = moon.light,
+    glow = lerp(1, lerp(0.6, 2.1, m), night);
+  outCols.forEach((u, j) => j !== 2 && u.value.multiplyScalar(glow)); /* all but the sun's own colour */
+  U.uDay.value = dayness;
+  U.uLight.value = dayness + 0.14 * m * night;
+  const day = el > -0.04,
+    lamp = lerp(0.1, 0.85, m),
+    moonward = U.uMoonDir.value;
+  sun.position.copy(day ? U.uSunDir.value : moonward).multiplyScalar(100);
+  if (!day) sun.position.y = Math.max(sun.position.y, 6);
   sun.color.copy(day ? U.uSunCol.value : C(0x8fa8d0));
-  sun.intensity = (day ? lerp(0.45, 1.05, dayness) : 0.55) * (1 - wx.over * 0.65);
+  sun.intensity = (day ? lerp(lamp, 1.05, smooth(-0.04, 0.2, el)) : lamp) * (1 - wx.over * 0.65);
   amb.color.copy(U.uZenith.value).lerp(U.uHorizon.value, 0.5);
   amb.groundColor.setHex(0x0e232c).multiplyScalar(0.4 + dayness);
-  amb.intensity = lerp(0.7, 1.05, dayness);
-  fill.intensity = lerp(0.25, 0.38, dayness);
+  amb.intensity = lerp(0.7, 1.05, dayness) * lerp(1, lerp(0.7, 1.3, m), night);
+  fill.intensity = lerp(0.25, 0.38, dayness) * lerp(1, lerp(0.5, 1.3, m), night);
   scene.fog.color.copy(U.uHorizon.value);
 }

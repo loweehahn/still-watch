@@ -25,6 +25,8 @@ function frame(now) {
   speed = revs * (1 - rough.loss);
   const before = state.hour;
   state.hour = state.rate === "My clock" ? nowHour() : (state.hour + dt * RATES[state.rate]) % 24;
+  if (state.rate === "My clock") state.date = today();
+  else if (before - state.hour > 12) state.date = nextDay(state.date); /* past midnight */
   const passed = (h) => before < h && state.hour >= h && state.hour - before < 0.5;
   if (passed(daylight.rise)) log("Sunrise. The night watch goes below.");
   if (passed(daylight.set)) log("Sun going down. Lamps lit.");
@@ -299,12 +301,17 @@ function frame(now) {
   if (readAge > 0.25) {
     readAge = 0;
     heading = (course + Math.sin(T * 0.05) * 2 + 360) % 360;
-    $("rTime").textContent = clock(state.hour);
     $("rHead").textContent = Math.round(heading) + "\u00b0";
     $("rSpeed").textContent = speed.toFixed(1) + " kn";
     $("rSea").textContent =
       wx.sea < 0.45 ? "Smooth" : wx.sea < 0.95 ? "Slight" : wx.sea < 1.6 ? "Moderate" : "Rough";
     if (document.activeElement !== $("hour")) $("hour").value = state.hour;
+    if (document.activeElement !== $("date")) $("date").value = state.date;
+    $("rTime").textContent =
+      new Date(state.date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) +
+      ", " +
+      clock(state.hour);
+    $("rMoon").textContent = moonName(moon.phase);
     showPlant();
   }
   cine.render();

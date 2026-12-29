@@ -254,6 +254,7 @@ group("speeds", Object.keys(SPEEDS), "speed", (n) =>
 group("rates", Object.keys(RATES), "rate", (n) => {
   if (n === "My clock") {
     state.hour = nowHour();
+    state.date = today();
     save();
   }
 });
@@ -261,6 +262,13 @@ $("hour").value = state.hour;
 $("hour").oninput = (e) => {
   state.hour = +e.target.value % 24;
   if (state.rate === "My clock") $("rate-Held").click(); /* otherwise the clock would pull it straight back */
+  save();
+};
+$("date").value = state.date;
+$("date").onchange = (e) => {
+  if (!isDate(e.target.value)) return;
+  if (state.rate === "My clock") $("rate-Held").click(); /* a chosen date would not survive my clock */
+  state.date = e.target.value;
   save();
 };
 function toggle(id, key) {

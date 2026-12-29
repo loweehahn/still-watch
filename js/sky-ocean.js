@@ -50,6 +50,8 @@ const U = {
   uSunDir: { value: V3(0, 1, 0) },
   uMoonDir: { value: V3(0, -1, 0) },
   uNight: { value: 0 },
+  uMoon: { value: 0 },
+  uPhase: { value: 0 },
   uCloud: { value: 0.4 },
   uOver: { value: 0 },
   uFog: { value: 0.0006 },
@@ -76,7 +78,7 @@ const U = {
 };
 const SKY_GLSL = `
 uniform vec3 uZenith,uHorizon,uSunCol,uCloudCol,uSunDir,uMoonDir;
-uniform float uNight,uCloud,uOver,uTime,uFog,uHDR,uUnder,uLight,uEye,uMurk;
+uniform float uNight,uCloud,uOver,uTime,uFog,uHDR,uUnder,uLight,uEye,uMurk,uMoon,uPhase;
 uniform sampler2D uRip;
 /* daylight left at a depth: red goes first, blue last. uEye is the watcher's sight adjusting to the gloom */
 vec3 sunlit(float y){return exp(min(y,0.)*vec3(.085,.021,.0125))*uEye*mix(.3,1.,uLight);}
@@ -103,12 +105,26 @@ vec3 sky(vec3 d){
   float clear=1.-uOver;
   col+=uSunCol*(pow(s,6.)*.22+pow(s,80.)*.35)*clear*smoothstep(-.15,.05,uSunDir.y);
   col+=uSunCol*smoothstep(.99955,.99975,s)*mix(2.2,9.,uHDR)*clear;
-  float m=max(dot(d,uMoonDir),0.);
-  col+=vec3(.75,.82,.92)*(smoothstep(.99975,.99985,m)*.9+pow(m,300.)*.18)*uNight*clear;
+  /* the moon, lit from the side its phase calls for, with its grey seas */
+  float m=max(dot(d,uMoonDir),0.), turn=uPhase*6.2831853, full=.5-.5*cos(turn);
+  float up=smoothstep(-.02,.03,uMoonDir.y), seen=mix(.35,1.,uNight)*clear*up;
+  col+=vec3(.75,.82,.92)*(pow(m,300.)*.22+pow(m,24.)*.04)*full*full*uNight*clear*up;
+  vec3 mx=normalize(cross(uMoonDir,vec3(0.,1.,0.))), my=cross(mx,uMoonDir);
+  vec2 q=vec2(dot(d,mx),dot(d,my))/.022;
+  float r2=dot(q,q), seas=texture2D(uRip,q*.13+.37).b;
+  if(m>.9&&r2<1.){
+    vec3 n=vec3(q,sqrt(1.-r2));
+    float face=smoothstep(-.04,.14,dot(n,vec3(sin(turn),0.,-cos(turn))));
+    vec3 disc=vec3(.86,.89,.93)*(1.-.4*smoothstep(.45,.72,seas))*(.75+.25*n.z)*mix(1.,1.6,uHDR*uNight);
+    float edge=1.-smoothstep(.86,1.,r2);
+    col+=vec3(.012,.016,.026)*(1.-face)*edge*seen*uNight;      /* the dark side, just to be made out */
+    col=mix(col,disc,face*edge*seen);
+  }
   float c=clouds(d);
   float toward=clouds(normalize(d+(uSunDir-d)*.07));      /* cloud between here and the sun */
   float rim=clamp(c-toward,0.,1.);
   vec3 cc=uCloudCol*(1.06-.3*toward*(1.-uOver*.6))+uSunCol*(rim*.4+pow(s,5.)*.45*(1.-c*.45)+pow(s,24.)*rim*1.6*uHDR)*clear;
+  cc+=vec3(.22,.27,.36)*pow(m,14.)*(1.-c*.6)*uMoon*uNight;    /* silver round the cloud by the moon */
   col=mix(col,cc,c*.9);
   return col;
 }`;
@@ -136,7 +152,7 @@ const dome = new THREE.Mesh(
     vec3 cell=floor(d*260.);
     float st=step(.9965,hash(cell));
     float tw=.6+.4*sin(uTime*${beat(2)}+hash(cell+1.)*40.);
-    col+=st*tw*uNight*(1.-uOver)*(1.-clouds(d))*smoothstep(.02,.2,d.y)*.8;
+    col+=st*tw*uNight*(1.-.7*uMoon)*step(dot(d,uMoonDir),.99975)*(1.-uOver)*(1.-clouds(d))*smoothstep(.02,.2,d.y)*.8;
     col=mix(col,uHorizon,clamp(uFog*90.-.1,0.,1.)*(1.-smoothstep(0.,.5,d.y)));
     gl_FragColor=vec4(col,1.);
   }`,
@@ -294,7 +310,7 @@ const ocean = new THREE.Mesh(
     vec3 col=mix(body,refl,clamp(fres,0.,1.));
 
     vec3 L=uSunDir.y>-.04?uSunDir:uMoonDir;
-    vec3 lc=uSunDir.y>-.04?uSunCol:vec3(.55,.66,.85);
+    vec3 lc=uSunDir.y>-.04?uSunCol:vec3(.55,.66,.85)*uMoon*1.7;
     float tight=mix(900.,90.,smoothstep(10.,700.,dist))/(1.+uSea*.35);
     col+=lc*min(pow(max(dot(R,L),0.),tight)*tight*.0042,mix(1.3,5.,uHDR))*(1.-uOver)*smoothstep(-.02,.06,L.y);
     if(uMirrorOn>.5&&dist<450.){

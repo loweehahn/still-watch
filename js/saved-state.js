@@ -7,6 +7,19 @@ const nowHour = () => {
   const d = new Date();
   return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
 };
+const isoDay = (d) =>
+  d.getFullYear() +
+  "-" +
+  String(d.getMonth() + 1).padStart(2, "0") +
+  "-" +
+  String(d.getDate()).padStart(2, "0");
+const today = () => isoDay(new Date());
+const nextDay = (date) => {
+  const d = new Date(date + "T12:00:00");
+  d.setDate(d.getDate() + 1);
+  return isoDay(d);
+};
+const isDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s));
 const LIVE = Object.assign({}, WEATHER.Fair); /* replaced by each weather report */
 const VIEWS = ["Drift", "Orbit", "Tower", "Bridge", "Waterline", "Gull", "Periscope", "Screws", "Rendezvous"];
 const state = {
@@ -15,6 +28,7 @@ const state = {
   speed: "Half",
   rate: "My clock",
   hour: 17.5,
+  date: "",
   place: null,
   dive: "Surface",
   depth: 60,
@@ -39,6 +53,7 @@ if (!(state.speed in SPEEDS)) state.speed = "Half";
 if (!(state.rate in RATES)) state.rate = "My clock";
 if (!VIEWS.includes(state.view)) state.view = "Orbit";
 state.hour = state.rate === "My clock" ? nowHour() : clamp(+state.hour || 17.5, 0, 24);
+state.date = state.rate === "My clock" || !isDate(state.date) ? today() : state.date;
 const stored = () => {
   try {
     return JSON.parse(localStorage.getItem("still-watch")) || {};

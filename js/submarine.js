@@ -17,7 +17,7 @@ function mat(color, extra) {
   delete o.boot;
   const m = new THREE.MeshStandardMaterial(Object.assign(o, { roughness: rough, metalness: metal }));
   m.onBeforeCompile = (sh) => {
-    "uZenith uHorizon uSunCol uCloudCol uSunDir uMoonDir uNight uCloud uOver uTime uFog uRip uHDR uUnder uLight uEye uMurk"
+    "uZenith uHorizon uSunCol uCloudCol uSunDir uMoonDir uNight uCloud uOver uTime uFog uRip uHDR uUnder uLight uEye uMurk uMoon uPhase"
       .split(" ")
       .forEach((k) => (sh.uniforms[k] = U[k]));
     Object.assign(sh.uniforms, { uBoatInv, uWet, uClipY, uWear: { value: wear }, uBoot: { value: boot } });
