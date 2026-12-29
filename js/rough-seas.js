@@ -183,7 +183,11 @@ function showPlant() {
   if (airing && (sub.co2 > 0.3 || sub.o2 < 20.5)) t += " Airing the boat.";
   else if (!airing && (sub.lime <= 0 || sub.oxy <= 0))
     t += " Air stores spent, so it is going stale. The supply boat brings more.";
-  if (storesLeft() < 100 && storesLeft() > 0) t += " Air stores " + storesLeft() + "%.";
+  if (sub.food <= 0) t += " The larder is empty. The supply boat brings more.";
+  $("rStores").textContent = storesLeft() + "%";
+  $("rStores").style.color = storesLeft() < 20 ? "#ff9b7a" : "";
+  $("rFood").textContent = Math.ceil(sub.food * 100 - 0.001) + "%";
+  $("rFood").style.color = sub.food < 0.15 ? "#ff9b7a" : "";
   if (state.meet) t = meetText() + " " + t;
   if (sub.fuel <= 0) t = "Bunkers empty. " + t;
   const oil = sub.fuel * 100;

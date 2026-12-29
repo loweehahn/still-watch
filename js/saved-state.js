@@ -25,6 +25,7 @@ const state = {
   lime: 1,
   oxy: 1,
   air: 1,
+  food: 1,
 };
 try {
   Object.assign(state, JSON.parse(localStorage.getItem("still-watch") || "{}"));

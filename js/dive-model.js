@@ -53,6 +53,7 @@ const STORES = (50 * 150) / CREW; /* hours the stores can hold the levels */
 const CLEAR = 12; /* seconds to get everyone below, or out again */
 /* Compressed air. The same study gives 23 flasks, two diesel compressors and one electric one. What a blow takes
    and how fast they are refilled are estimates: a surfacing uses a little under 30%, a full charge takes an hour. */
+const FOOD_DAYS = 80; /* provisions for the crew. An estimate: the study gives the stowage, not the days */
 const BLOW_NEED = 0.3,
   BLOW_COST = 0.4,
   PUMP = 1; /* shares of a full charge; PUMP is per hour */
@@ -128,9 +129,11 @@ function makeDive(o) {
   s.o2 = given(o.o2, FRESH.o2);
   s.lime = given(o.lime, 1);
   s.oxy = given(o.oxy, 1);
+  s.food = given(o.food, 1);
   s.foul = s.stuffy = false;
   /* open hatch or snorkel airs the boat in minutes; shut down, absorbers hold CO2 at 1% and bottles hold oxygen at 19% */
   s.breathe = (hours) => {
+    s.food = Math.max(0, s.food - hours / (FOOD_DAYS * 24)); /* the crew eat wherever she is */
     if (s.airing) {
       s.air = Math.min(1, s.air + PUMP * hours); /* compressors draw on the open hatch or snorkel */
       const k = 1 - Math.exp(-hours * 15);
