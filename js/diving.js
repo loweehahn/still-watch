@@ -30,6 +30,11 @@ const sub = makeDive({
   depth: state.dive === "Surface" ? 0 : wantDepth(),
 });
 cam.under = sub.d > 11.5; /* open where she already is, without swooping down */
+cam.mode = cam.under ? "under" : "above";
+if (cam.under && sub.d < 17.5 && (state.view === "Orbit" || state.view === "Drift")) {
+  cam.mode = "free";
+  cam.pitch = DIVE_PITCH;
+}
 let sinkY = DRAFT - sub.d,
   topside = 1,
   creakAt = 20,
@@ -244,7 +249,7 @@ function stepDive(dt) {
   rig.screws.forEach((s, i) => {
     s.rotation.x += (i ? 1 : -1) * dt * revs * 1.25 * (1 + rough.race * 0.9);
   });
-  rig.cav.step(dt, state.speed, revs, sub.d, rig.screws[1].rotation.x, camUnder);
+  rig.cav.step(dt, state.speed, revs, sub.d, rig.screws[1].rotation.x, camUnder || LENS.split);
   rig.planes.forEach((p) => {
     const out = clamp((sub.below - 0.6) * 2.5, 0, 1);
     p.g.visible = out > 0.02;

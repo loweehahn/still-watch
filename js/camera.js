@@ -1,6 +1,8 @@
 "use strict";
 /* ---------- camera ---------- */
 let baseFov = 52;
+/* at periscope depth the Orbit view can be dragged anywhere, above or below; this is where a dive leaves it */
+const DIVE_PITCH = 0.02;
 const cam = {
   yaw: 0,
   pitch: 0.17,
@@ -16,7 +18,7 @@ const cam = {
   shotAge: 0,
   under: false,
   fov: 52,
-  peek: false,
+  mode: "above",
   sy: 1.9,
   sp: -0.04,
   sd: 12,
@@ -50,20 +52,22 @@ const wantP = V3(0, 0, 0),
 const scopeUp = () => sub.d < 17.5;
 function updateCamera(dt) {
   /* which side of the surface to watch from; crossing it takes a few seconds */
-  const peek =
-    cam.peek && cam.shot === "Orbit" && sub.d < 17.5; /* the watcher has dragged up out of the water */
   const below =
     cam.shot === "Screws"
       ? true
-      : peek
+      : cam.shot === "Periscope" && scopeUp()
         ? false
-        : cam.shot === "Periscope" && scopeUp()
-          ? false
-          : cam.shot === "Orbit" || cam.shot === "Tower" || cam.shot === "Bridge" || cam.shot === "Periscope"
-            ? sub.d > (cam.under ? 10.4 : 11.5)
-            : sub.d > (cam.under ? 18 : 21);
-  if (below !== cam.under) {
-    cam.under = below;
+        : cam.shot === "Orbit" || cam.shot === "Tower" || cam.shot === "Bridge" || cam.shot === "Periscope"
+          ? sub.d > (cam.under ? 10.4 : 11.5)
+          : sub.d > (cam.under ? 18 : 21);
+  const was = cam.mode === "free";
+  const free = cam.shot === "Orbit" && sub.d > (was ? 10.4 : 11.5) && sub.d < (was ? 18 : 17.5);
+  const mode = free ? "free" : below ? "under" : "above";
+  cam.under = free || below;
+  if (mode !== cam.mode) {
+    if (mode === "free") cam.pitch = Math.min(cam.pitch, DIVE_PITCH);
+    else if (was && mode === "above") cam.pitch = Math.max(cam.pitch, 0.17);
+    cam.mode = mode;
     cam.blend = 0;
     cam.from.copy(cam.pos);
     cam.fromT.copy(cam.target);
@@ -120,6 +124,20 @@ function updateCamera(dt) {
       .applyMatrix4(boat.matrixWorld);
     wantT.set(-35, -3.2, 0).applyMatrix4(boat.matrixWorld);
     wantP.y = Math.min(wantP.y, waveHeight(wantP.x, wantP.z) - 1);
+  } else if (free) {
+    /* one unbroken sweep from deep below, through the surface, to high above: distance and aim change smoothly
+       with height, and the camera slows near the water so it can be rested half in and half out */
+    const wide = Math.max(1, Math.min(1.7, 1.1 / camera.aspect)),
+      sp = Math.sin(cam.pitch),
+      under = cam.dist * 0.74 * wide,
+      over = cam.dist * lerp(1, 0.5, smooth(10, 14, sub.d)) * wide,
+      w = smooth(-4, 6, sinkY + 0.5 + sp * under),
+      d = lerp(under, over, w),
+      ty = lerp(sinkY + 0.5, Math.max(sinkY + 4, 1.2), w),
+      y = ty + sp * d,
+      across = Math.cos(cam.pitch) * d;
+    wantP.set(Math.cos(cam.yaw) * across, y - 0.88 * 6 * Math.tanh(y / 6), Math.sin(cam.yaw) * across);
+    wantT.set(lerp(0, lerp(0, 3, 1 - topside), w), ty, 0);
   } else {
     let d = cam.dist,
       p = cam.pitch,
@@ -166,8 +184,7 @@ function updateCamera(dt) {
   camera.position.copy(cam.pos);
   camera.lookAt(cam.target);
   $("scope").classList.toggle("on", s === "Periscope" && cam.blend > 0.93);
-  camUnder = cam.pos.y < waveHeight(cam.pos.x, cam.pos.z);
-  U.uUnder.value = camUnder ? 1 : 0;
+  readLens();
   U.uEye.value =
     (1 + Math.max(0, -cam.pos.y) * 0.032) * (1 + (1 - dayness) * 1.6); /* eyes adjust to depth and to night */
   fill.position.copy(cam.pos);

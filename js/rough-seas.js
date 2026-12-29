@@ -69,7 +69,7 @@ function diveOrdered() {
     order(lastDive === "Surface" ? "Periscope depth" : lastDive);
     return;
   }
-  if (state.dive !== "Periscope depth") cam.peek = false;
+  if (state.dive !== "Periscope depth" && cam.mode === "free") cam.pitch = Math.min(cam.pitch, DIVE_PITCH);
   if (state.dive !== "Surface" && sub.batt < 0.05 && sub.d < 8) {
     log("Not enough battery to dive. Let the diesels charge first.");
     order("Surface");

@@ -436,6 +436,9 @@ const sea3 = (function () {
   return {
     bubble,
     floorUnder: () => floorH(dist % TILE, 0),
+    show(v) {
+      group.visible = v;
+    },
     step(dt, on, flow) {
       for (const b of bubbles)
         if (b.t > 0) {

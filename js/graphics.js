@@ -31,6 +31,8 @@ const cine = (function () {
     depthBuffer: false,
   };
   const LEVELS = 6;
+  let other = null,
+    merged = null;
   let main = null,
     down = [],
     up = [],
@@ -124,10 +126,10 @@ const cine = (function () {
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   const size = new THREE.Vector2();
   function dispose() {
-    [main, shafts, mirror].concat(down, up).forEach((t) => t && t.dispose());
+    [main, other, merged, shafts, mirror].concat(down, up).forEach((t) => t && t.dispose());
     down = [];
     up = [];
-    main = shafts = mirror = null;
+    main = other = merged = shafts = mirror = null;
   }
   function resize() {
     if (!able) return;
@@ -137,6 +139,9 @@ const cine = (function () {
       h = Math.max(2, size.y);
     main = new THREE.WebGLMultisampleRenderTarget(w, h, Object.assign({}, opt, { depthBuffer: true }));
     main.samples = 4;
+    other = new THREE.WebGLMultisampleRenderTarget(w, h, Object.assign({}, opt, { depthBuffer: true }));
+    other.samples = 4;
+    merged = new THREE.WebGLRenderTarget(w, h, opt);
     mirror = new THREE.WebGLRenderTarget(w >> 1, h >> 1, Object.assign({}, opt, { depthBuffer: true }));
     for (let i = 0; i < LEVELS; i++) {
       const a = Math.max(1, w >> (i + 1)),
@@ -169,6 +174,59 @@ const cine = (function () {
     U.uMirror.value = mirror.texture;
     U.uMirrorOn.value = 1;
   }
+  /* above the wavy line comes one picture, below it the other, with the water's skin between them */
+  const merge = pass(
+    { over: T2(), under: T2(), line: { value: LENS.line }, time: F(0), light: F(1) },
+    `uniform sampler2D over,under;uniform float line[17],time,light;
+    void main(){
+      float x=vUv.x*16.,h=line[0];
+      for(int i=0;i<16;i++)h=mix(h,line[i+1],clamp(x-float(i),0.,1.));
+      h+=.0055*sin(vUv.x*13.+time*2.1)+.003*sin(vUv.x*31.-time*3.4)+.0016*sin(vUv.x*67.+time*5.2); /* it laps */
+      float d=vUv.y-h, m=exp(-abs(d)*55.);
+      vec2 q=vUv+vec2(sin(vUv.x*70.+time*3.1),sin(vUv.x*47.-time*2.3))*.004*m;   /* the water bends what is near */
+      vec3 c=d>0.?texture2D(over,q).rgb:texture2D(under,q).rgb;
+      float dark=(d+.011)/.01, bright=d/.0042;
+      c*=1.-.38*exp(-dark*dark);
+      c+=vec3(.16,.22,.25)*exp(-bright*bright)*light;
+      gl_FragColor=vec4(c,1.);
+    }`,
+  );
+  /* one side of the surface, seen from a camera nudged just clear of it */
+  function side(under, height, target) {
+    camera.position.y = height;
+    camera.updateMatrixWorld();
+    dome.position.copy(camera.position);
+    setSide(under);
+    if (target !== undefined) {
+      if (under) {
+        U.uMirrorOn.value = 0;
+        U.uMirror.value = null;
+      } else mirrorPass();
+      renderer.setRenderTarget(target);
+      renderer.clear();
+    }
+    renderer.render(scene, camera);
+  }
+  function level(y) {
+    camera.position.y = y;
+    camera.updateMatrixWorld();
+    dome.position.copy(camera.position);
+    setSide(camUnder);
+  }
+  /* without the cinematic effects the line is level: each side is drawn into its own strip of the screen */
+  function plainSplit() {
+    renderer.getSize(size);
+    const y = camera.position.y,
+      mid = Math.round(clamp(LENS.line[8], 0, 1) * size.y);
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, size.x, mid);
+    side(true, Math.min(y, LENS.h - 0.2));
+    renderer.setScissor(0, mid, size.x, size.y - mid);
+    side(false, Math.max(y, LENS.h + 0.35));
+    renderer.setScissorTest(false);
+    level(y);
+  }
+
   let on = false;
   function use(want) {
     on = able && want;
@@ -186,19 +244,34 @@ const cine = (function () {
     uWet.value = clamp(wx.rain * 0.8 + smooth(0.9, 1.9, wx.sea) * 0.55, 0, 1);
     if (!on) {
       renderer.setRenderTarget(null);
-      renderer.render(scene, camera);
+      if (LENS.split) plainSplit();
+      else renderer.render(scene, camera);
       return;
     }
     renderer.shadowMap.needsUpdate = true;
-    if (camUnder) {
-      U.uMirrorOn.value = 0;
-      U.uMirror.value = null;
-    } else mirrorPass();
-    renderer.setRenderTarget(main);
-    renderer.clear();
-    renderer.render(scene, camera);
+    let picture = main;
+    if (LENS.split) {
+      const y = camera.position.y;
+      side(true, Math.min(y, LENS.h - 0.2), other);
+      side(false, Math.max(y, LENS.h + 0.35), main);
+      level(y);
+      merge.uniforms.over.value = main.texture;
+      merge.uniforms.under.value = other.texture;
+      merge.uniforms.time.value = T % 100;
+      merge.uniforms.light.value = 0.25 + 0.75 * dayness;
+      draw(merge, merged);
+      picture = merged;
+    } else {
+      if (camUnder) {
+        U.uMirrorOn.value = 0;
+        U.uMirror.value = null;
+      } else mirrorPass();
+      renderer.setRenderTarget(main);
+      renderer.clear();
+      renderer.render(scene, camera);
+    }
     for (let i = 0; i < LEVELS; i++) {
-      const src = i ? down[i - 1] : main;
+      const src = i ? down[i - 1] : picture;
       shrink.uniforms.tex.value = src.texture;
       shrink.uniforms.px.value.set(1 / src.width, 1 / src.height);
       shrink.uniforms.first.value = i ? 0 : 1;
@@ -219,14 +292,14 @@ const cine = (function () {
       smooth(-0.03, 0.05, sd.y) *
       (1 - wx.over) *
       lerp(1, 0.35, smooth(0.2, 0.7, sd.y)) *
-      (camUnder ? 0 : 1);
+      (1 - LENS.share);
     if (facing > 0.01) {
       sunAt.copy(sd).multiplyScalar(1000).add(camera.position).project(camera);
       beam.uniforms.at.value.set(sunAt.x * 0.5 + 0.5, sunAt.y * 0.5 + 0.5);
       beam.uniforms.tex.value = down[1].texture;
       draw(beam, shafts);
     }
-    film.uniforms.tex.value = main.texture;
+    film.uniforms.tex.value = picture.texture;
     film.uniforms.bloom.value = up[0].texture;
     film.uniforms.shaft.value = shafts.texture;
     film.uniforms.shaftK.value = facing * 0.55;

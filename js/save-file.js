@@ -209,10 +209,6 @@ canvas.addEventListener("pointermove", (e) => {
   } else {
     cam.yaw += dx * 0.005;
     cam.pitch = clamp(cam.pitch + dy * 0.003, cam.under ? -0.7 : 0.015, 1.2);
-    if (cam.shot === "Orbit" && sub.d > 11.5 && sub.d < 17.5) {
-      if (cam.under && dy > 0 && cam.pitch > 0.3) cam.peek = true;
-      else if (!cam.under && dy < 0 && cam.pitch < 0.07) cam.peek = false;
-    }
   }
 });
 ["pointerup", "pointercancel"].forEach((t) =>

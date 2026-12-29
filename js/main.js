@@ -283,19 +283,10 @@ function frame(now) {
   }
 
   updateCamera(dt);
-  sea3.step(dt, camUnder, -speed * 0.514);
-  [droplets, sheets, mist].forEach((w) => {
-    w.mesh.visible = !camUnder;
-  });
-  smoke.pts.visible = !camUnder;
-  if (camUnder) {
-    rain.visible = false;
-    gulls.forEach((b) => {
-      b.g.visible = false;
-    });
-    waterTint(scene.fog.color, camera.position.y, 0.5);
-    scene.fog.density = 0.018;
-  }
+  sea3.step(dt, camUnder || LENS.split, -speed * 0.514);
+  LENS.rain = rain.visible; /* remembered, since the underwater side hides them */
+  LENS.gulls = gulls.map((b) => b.g.visible);
+  setSide(camUnder);
   const wantLift =
     innerWidth < 760 && !document.body.classList.contains("idle") ? $("dock").offsetHeight * 0.45 : 0;
   if (Math.abs(wantLift - lift) > 0.5 || sized) {
