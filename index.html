@@ -69,6 +69,8 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 #book li{display:flex;gap:10px;padding:3px 0}
 #book li.day{padding-top:12px;font:600 14px var(--display);letter-spacing:.06em;text-transform:uppercase;opacity:.65}
 #book time{color:var(--brass);font:600 13px var(--display);letter-spacing:.06em}
+#ask{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px}
+#ask[hidden]{display:none}
 #plant{flex-basis:100%;margin:0;font-size:13px;color:var(--text);font-variant-numeric:tabular-nums}
 #depthBox{display:flex;align-items:center;gap:8px}
 #depthBox output{min-width:44px;font:600 16px var(--display);font-variant-numeric:tabular-nums}
@@ -83,7 +85,9 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
   h1{font-size:21px}
   #brand{gap:9px}
   #brand img{width:36px;height:36px}
-  #readout{gap:12px;padding:6px 10px}
+  #readout{display:grid;grid-template-columns:repeat(5,1fr);width:100%;gap:6px 8px;padding:6px 10px;font-size:14px}
+  #readout div{min-width:0}
+  #readout span{letter-spacing:.06em;white-space:nowrap}
   #dock{left:8px;right:8px;bottom:8px;max-height:40%}
   input[type=range]{width:140px}
 }
@@ -105,6 +109,7 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
     <div><span>Speed</span><b id="rSpeed">8.0 kn</b></div>
     <div><span>Sea</span><b id="rSea">Slight</b></div>
     <div><span>Keel depth</span><b id="rDepth">Surface</b></div>
+    <div><span>Fuel</span><b id="rFuel">100%</b></div>
     <div><span>Battery</span><b id="rBatt">100%</b></div>
     <div><span>Oxygen</span><b id="rO2">20.9%</b></div>
     <div><span>CO₂</span><b id="rCO2">0.04%</b></div>
@@ -118,9 +123,11 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
   <fieldset><legend>Diving</legend><div class="seg"><div class="seg" id="dives"></div>
     <div id="depthBox"><input id="depth" type="range" min="20" max="135" step="1" value="60" aria-label="Depth to the keel in metres"><output id="depthOut" for="depth">60 m</output></div>
     <button id="bSnort" aria-pressed="false" disabled title="Only at periscope depth">Snorkel</button>
-    <button id="bStores" disabled title="Only on the surface">Restock air stores</button></div></fieldset>
+    <button id="bStores" disabled title="Only on the surface">Restock air stores</button>
+    <button id="bCow" title="Signal a supply boat for fuel: surfaced or at periscope depth">Call the Milk Cow</button></div></fieldset>
   <fieldset><legend>Weather</legend><div class="seg" id="weathers"></div></fieldset>
-  <fieldset><legend>Engine order</legend><div class="seg" id="speeds"></div></fieldset>
+  <fieldset><legend>Engine order</legend><div class="seg"><div class="seg" id="speeds"></div>
+    <button id="bCaptain" aria-pressed="true" title="Let the captain ease the engines and shut the hatch in heavy seas">Captain's judgement</button></div></fieldset>
   <fieldset><legend>Passing of time</legend><div class="seg" id="rates"></div></fieldset>
   <div><label class="cap" for="hour">Time of day</label><input id="hour" type="range" min="0" max="24" step="0.05" value="17.5"></div>
   <fieldset><legend>Listen and watch</legend><div class="seg">
@@ -130,7 +137,12 @@ button:disabled{opacity:.4;cursor:default;border-color:var(--line)}
     <button id="bCine" aria-pressed="true">Cinematic graphics</button>
     <button id="bHide">Hide panel (H)</button>
     <button id="bLog" aria-expanded="false">Ship's log</button>
+    <button id="bExport" title="Save battery, air, fuel, settings and log to a file">Export save</button>
+    <button id="bImport" title="Load a save file, replacing what is here">Import save</button>
+    <input id="saveFile" type="file" accept=".json,application/json" hidden>
   </div></fieldset>
+  <div id="ask" hidden role="alertdialog" aria-labelledby="askText"><span id="askText"></span>
+    <button id="bReplace">Replace</button><button id="bKeep">Keep mine</button></div>
   <p id="plant" role="status"></p>
   <div id="met" hidden>
     <span id="metText" role="status"></span>
@@ -177,6 +189,14 @@ const WEATHER={
    Design depth 135 m. Negative tank size, valve timings and the hotel load are estimates. */
 const DRAFT=6.25, PERISCOPE=15, DESIGN=135, BALLAST=198;
 const RUN={diesel:{Stop:0,Slow:4,Half:8,Full:14},electric:{Stop:0,Slow:5,Half:10,Full:16.5},snorkel:{Stop:0,Slow:5,Half:6,Full:12}};
+/* Fuel. The study gives 228 t of oil, 250 t with the regulating tank, for 15,500 miles at 10 kn or 11,150 at 12 kn.
+   The other points on the curve, and the oil burnt to fill the battery, are estimates. */
+const FUEL_T=250, CHARGE_T=1.6;
+const OIL=[[0,0],[4,35],[8,100],[10,161],[12,269],[14,420],[15.6,600]];   /* kilograms an hour at a given speed */
+function oilAt(kn){
+  let i=1;while(i<OIL.length-1&&kn>OIL[i][0])i++;
+  const [a,p]=OIL[i-1],[b,q]=OIL[i];return Math.max(0,p+(q-p)*(kn-a)/(b-a));
+}
 const HOTEL=1/264;                         /* share of a charge per hour with the motors stopped */
 const DRAIN=[[5,1/73-HOTEL],[10,1/11-HOTEL],[16.5,1/1.133-HOTEL]];
 /* The air. The same study gives a complement of 57 and oxygen and CO2 removal stores for 50 men for 150 hours.
@@ -200,11 +220,27 @@ function makeDive(o){
     batt:o.batt,snort:0,look:0,flooding:false,blowing:false,valve:false,dead:false,planes:0};
   if(o.depth){s.phase="submerged";s.engine="electric";}
   const given=(v,d)=>v===undefined?d:v;
+  s.fuel=given(o.fuel,1);s.airing=!o.depth;
+  const diesels=()=>s.fuel>0;
+  /* speed through the water for an engine order: with empty bunkers she can only creep on the surface */
+  s.knots=(order,ease=1)=>{
+    if(s.engine==="electric")return s.batt<=0?0:!diesels()&&s.d<8?Math.min(5,RUN.electric[order]):RUN.electric[order];
+    return RUN[s.engine][order]*(s.engine==="diesel"?ease:1);
+  };
+  /* what the motors or diesels use, and put back, over some hours at a speed */
+  s.power=(kn,hours,tell)=>{
+    if(s.engine==="electric"){s.batt=Math.max(0,s.batt-drainAt(kn)*hours);return;}
+    if(s.valve)return;
+    const up=Math.min(1-s.batt,chargeAt(s.batt,kn,s.engine)*hours);
+    s.batt+=up;
+    s.fuel=Math.max(0,s.fuel-(oilAt(kn*(s.engine==="snorkel"?1.3:1))*hours+CHARGE_T*1000*up)/(FUEL_T*1000));
+    if(!diesels()){s.engine="electric";tell("dry");}
+  };
   s.co2=given(o.co2,FRESH.co2);s.o2=given(o.o2,FRESH.o2);s.lime=given(o.lime,1);s.oxy=given(o.oxy,1);
   s.foul=s.stuffy=false;
   /* open hatch or snorkel airs the boat in minutes; shut down, absorbers hold CO2 at 1% and bottles hold oxygen at 19% */
   s.breathe=hours=>{
-    if(s.engine==="diesel"||(s.engine==="snorkel"&&!s.valve)){
+    if(s.airing){
       const k=1-Math.exp(-hours*15);s.co2+=(FRESH.co2-s.co2)*k;s.o2+=(FRESH.o2-s.o2)*k;return;}
     s.co2+=CO2_RISE*hours;s.o2-=O2_FALL*hours;
     const soak=Math.max(0,Math.min(s.co2-1,s.lime*STORES*CO2_RISE,3*CO2_RISE*hours)),   /* working at up to three times the crew's rate */
@@ -266,7 +302,9 @@ function makeDive(o){
     if(had===1&&s.snort<1)tell("unsnorkel");
     const shut=s.snort===1&&awash;
     if(shut&&!s.valve)tell("valve");s.valve=shut;
-    s.engine=!under&&s.d<8&&s.tanks<.45?"diesel":s.snort===1?"snorkel":"electric";
+    const open=!under&&s.d<8&&s.tanks<.45;                  /* hatch open to the sky */
+    s.airing=open||(s.snort===1&&!s.valve);
+    s.engine=!diesels()?"electric":open?"diesel":s.snort===1?"snorkel":"electric";
 
     /* planes only bite with way on; stopped, she is worked up and down with the trim tanks */
     const bite=U*U/(U*U+2.2);
@@ -289,27 +327,27 @@ function makeDive(o){
     s.v+=(sink+lift-drag)/(1819*1.9)*dt;
     s.d+=s.v*dt;
 
-    if(s.engine==="electric")s.batt=Math.max(0,s.batt-drainAt(kn)*hours);
-    else if(!s.valve)s.batt=Math.min(1,s.batt+chargeAt(s.batt,kn,s.engine)*hours);
+    s.power(kn,hours,tell);
     s.breathe(hours);airCheck(tell);
   };
   /* time nobody watched, in real seconds: manoeuvre in fine steps until she has settled,
      then only the battery and the air move, in minute steps. Says whether either forced her up. */
-  s.away=(seconds,want,order)=>{
+  s.away=(seconds,want,order,ease=1)=>{
     let t=0, fine=900;
-    const end={flat:false,foul:false};
+    const end={flat:false,foul:false,dry:false,miles:0};
     const orders=Object.assign({},want);
-    const note=what=>{if(what==="dead"||what==="foul"){end[what==="dead"?"flat":"foul"]=true;orders.under=orders.snorkel=false;fine=t+900;}};
+    const note=what=>{if(what==="dry")end.dry=true;if(what==="dead"||what==="foul"){end[what==="dead"?"flat":"foul"]=true;orders.under=orders.snorkel=false;fine=t+900;}};
     seconds=Math.min(seconds,45*86400);                    /* everything has settled long before this */
     while(t<seconds){
       const dt=Math.min(t<fine?.1:60,seconds-t);
-      const kn=s.engine==="electric"&&s.batt<=0?0:RUN[s.engine][order];
+      const kn=s.knots(order,ease);
+      end.miles+=kn*dt/3600;
       if(t<fine)s.step(dt,orders,kn,dt/3600,false,note);
-      else if(s.engine==="electric"){
-        s.batt=Math.max(0,s.batt-drainAt(kn)*dt/3600);
-        if(!s.batt&&!s.dead&&s.d>8){s.dead=true;note("dead");}
-      }else s.batt=Math.min(1,s.batt+chargeAt(s.batt,kn,s.engine)*dt/3600);
-      if(t>=fine){s.breathe(dt/3600);airCheck(note);}
+      else{
+        s.power(kn,dt/3600,note);
+        if(s.engine==="electric"&&!s.batt&&!s.dead&&s.d>8){s.dead=true;note("dead");}
+        s.breathe(dt/3600);airCheck(note);
+      }
       t+=dt;
     }
     return end;
@@ -323,7 +361,7 @@ const RATES={"My clock":0,Held:0,Gentle:1/120,Quick:1/10};   /* ship hours per r
 const HOSTED=!!window.claude||/claude/i.test(location.hostname);
 const nowHour=()=>{const d=new Date();return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600};
 const LIVE=Object.assign({},WEATHER.Fair);               /* replaced by each weather report */
-const VIEWS=["Drift","Orbit","Tower","Bridge","Waterline","Gull","Periscope","Screws"];
+const VIEWS=["Drift","Orbit","Tower","Bridge","Waterline","Gull","Periscope","Screws","Rendezvous"];
 const state={view:"Orbit",weather:"Fair",speed:"Half",rate:"My clock",hour:17.5,place:null,dive:"Surface",depth:60,snort:false,batt:1,co2:.04,o2:20.9,lime:1,oxy:1};
 try{Object.assign(state,JSON.parse(localStorage.getItem("still-watch")||"{}"))}catch(e){}
 if(!(state.weather==="Live"&&!HOSTED)&&!WEATHER[state.weather])state.weather="Fair";
@@ -334,11 +372,14 @@ if(!VIEWS.includes(state.view))state.view="Orbit";
 state.hour=state.rate==="My clock"?nowHour():clamp(+state.hour||17.5,0,24);
 const stored=()=>{try{return JSON.parse(localStorage.getItem("still-watch"))||{}}catch(e){return {}}};
 const newer=at=>at>state.at&&at<=Date.now();               /* another window has sailed her since */
-const save=()=>{try{if(!newer(stored().at))localStorage.setItem("still-watch",JSON.stringify(state))}catch(e){}};
+let frozen=false;                                        /* set while an imported save is taking over */
+const save=()=>{if(frozen)return;try{if(!newer(stored().at))localStorage.setItem("still-watch",JSON.stringify(state))}catch(e){}};
 
 const target=()=>state.weather==="Live"?LIVE:WEATHER[state.weather];
 const wx=Object.assign({},target());
 let speed=SPEEDS[state.speed], dist=0, T=0;
+let revs=speed;                             /* what the engines are doing; speed is what she makes through the water */
+const rough={eased:false,loss:0,race:0,brace:0,lid:0,shut:0,lastShut:-99,lastRace:-99};
 
 /* ---------- long swell (tile of 1024 m so the voyage never loses precision) ---------- */
 const TILE=1024;
@@ -1174,7 +1215,7 @@ function elbow(s,h,a,b,pole){              /* two-bone reach: where the elbow go
 const STAND=.94, SIT={hip:.13,thigh:1.62,knee:-1.1};
 function sailor(x,y,z,face,o){
   o=o||{};
-  const g=new THREE.Group(); g.position.set(x,y,z); g.rotation.y=face; g.userData.live=true; boat.add(g);
+  const g=new THREE.Group(); g.position.set(x,y,z); g.rotation.y=face; g.userData.live=true; (o.parent||boat).add(g);
   const sit=o.pose==="sit", hip=sit?SIT.hip:STAND, coat=o.coat||P.jacket;
   const joint=(px,py,pz,parent)=>{const j=new THREE.Group();j.userData.live=true;j.position.set(px,py,pz);parent.add(j);return j;};
   const legs=[-1,1].map(s=>{                         /* hip and knee turn, so they can sit, walk and climb */
@@ -1256,6 +1297,9 @@ const idlers=[
   sailor(-8.4,deckY(-8.4)+.05,-.7,Math.PI/2+.5,{coat:P.drill,cap:"drill",hands:"rest",sweep:.25,look:.6})
 ];
 
+/* two more hands who only come up to take the fuel hose: they wait below, out of sight */
+const hands=[1,-1].map(k=>sailor(k>0?30:31.6,deckY(k>0?30:31.6)+.03,k*.55,k*-.5,{coat:P.drill,cap:"drill",hands:"rail",sweep:.3,look:.5}));
+
 /* ---------- the way below ---------- */
 /* One hatch in the bridge floor. Each of the crew has a route to it, timed so that they go down one at a time
    inside the CLEAR seconds the boat allows, the captain last. Surfacing plays the same routes backwards. */
@@ -1295,6 +1339,7 @@ const hatchLid=(function(){
   ladder(idlers[0],9.4,2.3,[[8.6,1.25],[6,1.45],[4,1.66]]);
   ladder(idlers[1],10.7,2.3,[[11.4,1.35],[8.6,1.25],[6,1.45],[4,1.66]]);
   idlers.forEach((c,i)=>{c.route.wait=[.3,1.4,0][i];});
+  hands.forEach((c,i)=>ladder(c,40+i*2,2.6,[[26,.6],[18,1],[11.4,1.35],[8.6,1.25],[6,1.45],[4,1.66]]));
 })();
 const bearing=(a,b)=>Math.atan2(-(b.z-a.z),b.x-a.x);       /* which way to face to walk from a to b */
 const turnTo=(a,b,k)=>a+(((b-a)%TAU+TAU*1.5)%TAU-Math.PI)*k;
@@ -1306,7 +1351,10 @@ function place(c,t){
   const moving=t>1e-4;
   c.g.visible=t<R.total-1e-4;c.held.visible=!moving;c.free.forEach(a=>{a.visible=moving;a.rotation.set(0,0,0);});
   let hip=c.hip, thigh=[c.sit?SIT.thigh:0,c.sit?SIT.thigh:0], knee=[c.sit?SIT.knee:0,c.sit?SIT.knee:0];
-  if(!moving){c.g.position.copy(c.home);c.g.rotation.y=c.face;}
+  if(!moving){
+    c.g.position.copy(c.home);c.g.rotation.y=c.face;
+    if(c.duck){const b=c.duck;hip=c.hip-.3*b;thigh=[b,b];knee=[-1.75*b,-1.75*b];}   /* crouching from a wave */
+  }
   else{
     let i=0, left=t;while(i<R.list.length-1&&left>R.list[i].sec){left-=R.list[i].sec;i++;}
     const L=R.list[i], u=clamp(left/L.sec,0,1), turn=R.back?Math.PI:0, last=i?R.list[i-1]:null;
@@ -1340,13 +1388,14 @@ function place(c,t){
 function moveCrew(dt,calmDeck){
   const gone=sub.below*CLEAR;                                  /* seconds since the alarm, or left to the end of coming up */
   const drill=c=>clamp((gone-(c.route.by-c.route.total/c.route.rate))*c.route.rate,0,c.route.total);
-  crew.forEach(c=>place(c,drill(c)));
+  crew.forEach(c=>{c.duck=c.sit?0:rough.brace;place(c,drill(c));});
   idlers.forEach(c=>{                                          /* those on deck also go in when the weather turns */
     const R=c.route, away=calmDeck?-R.wait:R.total;
     R.t=R.t===null?away:R.t+clamp(away-R.t,-dt,dt);
     place(c,Math.max(0,R.t,drill(c)));
   });
-  hatchLid.rotation.z=-1.85*(1-smooth(.975,1,sub.below));
+  crew.forEach(c=>{const lean=(c.duck||0)*.25;c.up.rotation.z=-lean;c.up.position.x=-lean*(c.hip-.3*(c.duck||0));});  /* bent at the waist */
+  hatchLid.rotation.z=-1.85*(1-Math.max(smooth(.975,1,sub.below),rough.lid));
 }
 
 /* lights and glows */
@@ -1836,7 +1885,7 @@ $("bShut").onclick=()=>openBook(false);
 addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("book").hidden)openBook(false);});
 function log(text){
   const saved=kept();past=(saved.length?saved:past).concat({at:Date.now(),text}).slice(-500);
-  try{localStorage.setItem(LOGKEY,JSON.stringify(past))}catch(e){}
+  if(!frozen)try{localStorage.setItem(LOGKEY,JSON.stringify(past))}catch(e){}
   if(!$("book").hidden)writeBook();
   const li=document.createElement("li"), t=document.createElement("time");
   t.textContent=clock(state.hour);li.append(t,text);$("log").append(li);
@@ -1906,6 +1955,11 @@ function updateCamera(dt){
     d*=Math.max(1,Math.min(1.7,1.1/camera.aspect));
     wantP.set(Math.cos(cam.yaw)*Math.cos(p)*d, ty+Math.sin(p)*d, Math.sin(cam.yaw)*Math.cos(p)*d);
     wantT.set(below?0:lerp(0,3,1-topside),ty,0);
+    if(s==="Rendezvous"&&cow.g.visible){                     /* both boats in one frame */
+      const mx=Math.min(cow.g.position.x*.5,90), mz=cow.g.position.z*.5;
+      const more=Math.max(1,Math.min(2.6,(Math.abs(cow.g.position.x)+60)/(cam.dist*1.35)));
+      wantP.x=wantP.x*1.3*more+mx;wantP.z=wantP.z*1.3*more+mz;wantP.y*=more;wantT.x+=mx;wantT.z+=mz;
+    }
     const top=waveHeight(wantP.x,wantP.z);
     wantP.y=below?Math.max(-139.5,Math.min(wantP.y,top-1.6)):Math.max(wantP.y,top+1);
   }
@@ -1934,8 +1988,9 @@ const outCols=[U.uZenith,U.uHorizon,U.uSunCol,U.uCloudCol], greyTmp=C(0);
 let dayness=1;
 function updateSky(){
   const {e,a}=sunAngles(state.hour), el=Math.sin(e);
-  U.uSunDir.value.set(Math.cos(e)*Math.cos(a),el,Math.cos(e)*Math.sin(a));
-  U.uMoonDir.value.set(Math.cos(a+2.4)*.85,clamp(-el,.06,.6),Math.sin(a+2.4)*.85).normalize();
+  const az=a-(course-HOME_COURSE)*Math.PI/180;               /* the sky swings round as she turns */
+  U.uSunDir.value.set(Math.cos(e)*Math.cos(az),el,Math.cos(e)*Math.sin(az));
+  U.uMoonDir.value.set(Math.cos(az+2.4)*.85,clamp(-el,.06,.6),Math.sin(az+2.4)*.85).normalize();
   let i=0;while(i<KEYS.length-2&&el>KEYS[i+1][0])i++;
   const A=KEYS[i],B=KEYS[i+1],t=clamp((el-A[0])/(B[0]-A[0]),0,1);
   outCols.forEach((u,j)=>u.value.copy(A[j+1]).lerp(B[j+1],t));
@@ -2000,13 +2055,13 @@ function updateSound(){
   const now=x.currentTime, set=(p,v)=>p.setTargetAtTime(v,now,.4);
   set(snd.fx.gain,snd.on?.9:0);set(snd.mus.gain,snd.music?.5:0);
   const hush=camUnder?.25:1, diesel=sub.engine!=="electric"&&!sub.valve;
-  const spd=speed/14, swell=.75+.25*Math.sin(T*.55)+.12*Math.sin(T*1.37);
+  const spd=revs/14, swell=.75+.25*Math.sin(T*.55)+.12*Math.sin(T*1.37);
   set(snd.sea.g.gain,(.22+wx.sea*.2)*swell);set(snd.sea.f.frequency,camUnder?150+20*swell:380+wx.sea*180+swell*120);
   set(snd.hiss.g.gain,(.012+spd*.07+wx.sea*.015)*hush);
   set(snd.wind.g.gain,wx.wind*.14*(.7+.3*Math.sin(T*.23))*(camUnder?0:1));set(snd.wind.f.frequency,330+wx.wind*260+Math.sin(T*.31)*90);
   set(snd.rain.g.gain,wx.rain*(camUnder?.015:.16));
   set(snd.engG.gain,(diesel?(speed>.3?.05+spd*.07:sub.batt<.99?.045:0):speed>.3?.012+spd*.03:0)*(cam.shot==="Gull"?.6:1));
-  snd.oscs.forEach((o,i)=>set(o.frequency,diesel?(i?48:32)+spd*16:(i?96.4:64)+spd*70));set(snd.lfo.frequency,diesel?4+spd*7:.4);
+  snd.oscs.forEach((o,i)=>set(o.frequency,(diesel?(i?48:32)+spd*16:(i?96.4:64)+spd*70)+rough.race*14));set(snd.lfo.frequency,diesel?4+spd*7:.4);
   if(snd.music&&now>snd.nextChord){
     CHORDS[snd.chord++%CHORDS.length].forEach((f,i)=>tone(f,now+i*.35,3.5,4,6,.05,i?"sine":"triangle",[snd.mus]));
     snd.nextChord=now+11;
@@ -2159,6 +2214,68 @@ function toggle(id,key){
   };
 }
 toggle("bSound","on");toggle("bMusic","music");
+$("bCaptain").setAttribute("aria-pressed",state.captain!==false);
+$("bCaptain").onclick=()=>{
+  state.captain=state.captain===false;save();$("bCaptain").setAttribute("aria-pressed",state.captain);showPlant();
+};
+/* ---------- the save file: take her to another browser or address ---------- */
+const exportName=()=>"still-watch-"+new Date().toLocaleDateString("en-CA")+".json";
+$("bExport").onclick=async()=>{
+  save();
+  const data=JSON.stringify({app:"still-watch",format:1,exported:new Date().toISOString(),state,log:kept()},null,1);
+  try{
+    if(window.claude){                                      /* the claude.ai page has to ask its host to save */
+      const d=await window.claude.use("downloads");if(!d)throw 0;
+      await d.save({filename:exportName(),data});
+    }else{
+      const url=URL.createObjectURL(new Blob([data],{type:"application/json"})), a=document.createElement("a");
+      a.href=url;a.download=exportName();document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    }
+    log("Save file written.");
+  }catch(e){log("The save file was not written.");}
+};
+/* only known settings, of the right kind and within range, are taken from a file */
+function readSave(text){
+  const file=JSON.parse(text), from=file&&file.state;
+  if(!file||file.app!=="still-watch"||!from||typeof from!=="object")throw 0;
+  const to={v:2}, num=(k,lo,hi)=>{if(Number.isFinite(from[k]))to[k]=clamp(from[k],lo,hi);};
+  const pick=(k,list)=>{if(list.includes(from[k]))to[k]=from[k];};
+  pick("view",VIEWS);pick("weather",Object.keys(WEATHER).concat("Live"));pick("speed",Object.keys(SPEEDS));
+  pick("rate",Object.keys(RATES));pick("dive",["Surface","Periscope depth","Set depth"]);
+  num("hour",0,24);num("depth",20,DESIGN);num("batt",0,1);num("at",0,Date.now());
+  Object.entries(AIR).forEach(([k,[lo,hi]])=>num(k,lo,hi));
+  ["snort","captain","cine"].forEach(k=>{if(typeof from[k]==="boolean")to[k]=from[k];});
+  const pl=from.place;
+  if(pl&&Number.isFinite(pl.lat)&&Number.isFinite(pl.lon))to.place={lat:clamp(pl.lat,-90,90),lon:clamp(pl.lon,-180,180),name:String(pl.name||"").slice(0,80)};
+  const meet=checkMeet(from.meet);if(meet)to.meet=meet;
+  const entries=(Array.isArray(file.log)?file.log:[]).filter(e=>e&&Number.isFinite(e.at)&&typeof e.text==="string")
+    .slice(-500).map(e=>({at:e.at,text:e.text.slice(0,300)}));
+  return {state:to,log:entries};
+}
+let incoming=null;
+const closeAsk=()=>{incoming=null;$("ask").hidden=true;};
+$("bImport").onclick=()=>{$("saveFile").value="";$("saveFile").click();};
+$("saveFile").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    if(f.size>1e6)throw 0;
+    incoming=readSave(await f.text());
+  }catch(err){closeAsk();log("That is not a Still Watch save file.");return;}
+  const at=incoming.state.at, pc=v=>Number.isFinite(v)?Math.round(v*100)+"%":"unknown";
+  $("askText").textContent="Replace this boat with the save"+(at?" of "+new Date(at).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short"}):"")+
+    " (fuel "+pc(incoming.state.fuel===undefined?1:incoming.state.fuel)+", battery "+pc(incoming.state.batt)+")? Time since then will be counted.";
+  $("ask").hidden=false;wake();
+};
+$("bKeep").onclick=closeAsk;
+$("bReplace").onclick=()=>{
+  if(!incoming)return;
+  try{
+    frozen=true;
+    localStorage.setItem("still-watch",JSON.stringify(incoming.state));
+    localStorage.setItem(LOGKEY,JSON.stringify(incoming.log));
+    location.reload();
+  }catch(e){frozen=false;closeAsk();log("This browser would not store the save.");}
+};
 $("bCine").onclick=()=>{
   if(!cine.able){log("This browser cannot draw the cinematic effects.");return;}
   state.cine=state.cine===false;save();cine.use(state.cine);
@@ -2547,10 +2664,10 @@ state.depth=clamp(Math.round(+state.depth)||60,20,DESIGN);
 state.batt=typeof state.batt==="number"?clamp(state.batt,0,1):1;
 if(state.batt<=0)state.dive="Surface";
 state.at=Number.isFinite(state.at)?state.at:Date.now();     /* the moment state.batt was last true */
-const AIR={co2:[0,8,.04],o2:[10,21,20.9],lime:[0,1,1],oxy:[0,1,1]};
+const AIR={co2:[0,8,.04],o2:[10,21,20.9],lime:[0,1,1],oxy:[0,1,1],fuel:[0,1,1]};
 Object.entries(AIR).forEach(([k,[lo,hi,d]])=>{state[k]=Number.isFinite(state[k])?clamp(state[k],lo,hi):d;});
 const wantDepth=()=>state.dive==="Set depth"?state.depth:PERISCOPE;
-const sub=makeDive({batt:state.batt,co2:state.co2,o2:state.o2,lime:state.lime,oxy:state.oxy,depth:state.dive==="Surface"?0:wantDepth()});
+const sub=makeDive({batt:state.batt,co2:state.co2,o2:state.o2,lime:state.lime,oxy:state.oxy,fuel:state.fuel,depth:state.dive==="Surface"?0:wantDepth()});
 cam.under=sub.d>11.5;                                       /* open where she already is, without swooping down */
 let sinkY=DRAFT-sub.d, topside=1, creakAt=20, camUnder=false;
 const TOLD={
@@ -2559,6 +2676,7 @@ const TOLD={
   look:["Periscope up. Taking a slow look round.",0],blow:["Blow main ballast.","rush"],
   hatch:["Bridge is clear of the water. Hatch open.",0],surfaced:["Surfaced. Diesels clearing the last of the tanks.",0],
   snorkel:["Snorkel up, diesels running. Charging batteries.",0],unsnorkel:["Diesels stopped, snorkel coming down.",0],
+  dry:["Fuel bunkers empty. Creeping on the battery. Call the Milk Cow.",0],
   valve:["A wave shuts the snorkel valve. Ears pop.",0],stuffy:["Heads ache. The air is getting heavy.",0],
   foul:["The air is foul. Surfacing to breathe.","rush"],dead:["Batteries flat. Blow everything, up we go.","rush"]
 };
@@ -2601,15 +2719,23 @@ function catchUp(seconds){
   if(newer(kept.at)&&typeof kept.batt==="number"){
     sub.batt=clamp(kept.batt,0,1);Object.keys(AIR).forEach(k=>{if(Number.isFinite(kept[k]))sub[k]=kept[k];});seconds=(Date.now()-kept.at)/1000;}
   const before=sub.batt;
-  const end=sub.away(seconds,{under:state.dive!=="Surface",depth:wantDepth(),snorkel:!!state.snort},state.speed);
+  const end=sub.away(seconds,{under:state.dive!=="Surface",depth:wantDepth(),snorkel:!!state.snort},state.speed,
+    captainEases(WEATHER[state.weather]?WEATHER[state.weather].sea:wx.sea,.6)?EASE:1);
   if((end.flat||end.foul)&&state.dive!=="Surface")order("Surface");
-  speed=orderSpeed();
+  const m=state.meet;
+  if(m&&m.phase==="passage"){
+    m.left=Math.max(0,m.left-(sub.fuel<=0||sub.batt<=0?Math.max(end.miles,8*seconds/3600):end.miles));   /* she waits for us if we arrive */
+    if(m.left<=.3){m.phase="wait";m.t=0;m.told="";}
+  }
+  if(m&&seconds>=120)course=m.brg;
+  speed=revs=orderSpeed();
   if(seconds<120)return;
   const pc=v=>Math.round(v*100)+"%";
-  log("Back after "+span(seconds/3600)+". Battery "+(pc(before)===pc(sub.batt)?"still "+pc(sub.batt):pc(before)+" to "+pc(sub.batt))+".");
+  log("Back after "+span(seconds/3600)+". Fuel "+Math.floor(sub.fuel*100)+"%. Battery "+(pc(before)===pc(sub.batt)?"still "+pc(sub.batt):pc(before)+" to "+pc(sub.batt))+".");
   if(sub.o2<20.5||sub.co2>.3||storesLeft()<100)log("Air on return: oxygen "+sub.o2.toFixed(1)+"%, CO\u2082 "+sub.co2.toFixed(sub.co2<.1?2:1)+"%, stores "+storesLeft()+"%.");
   if(end.flat)log("The battery ran flat while you were away, so she came up to recharge.");
   if(end.foul)log("The air turned foul while you were away, so she came up to breathe.");
+  if(end.dry)log("The fuel ran out while you were away.");
 }
 function stepDive(dt){
   const now=Date.now(), gap=Math.max(0,(now-state.at)/1000);
@@ -2617,7 +2743,8 @@ function stepDive(dt){
   const rate=state.rate in RATES&&RATES[state.rate]?RATES[state.rate]:1/3600;      /* batteries keep ship time */
   const head=tmpP.set(1.8,YT+8.1,.95).applyMatrix4(boat.matrixWorld);
   const awash=sub.snort===1&&waveHeight(head.x,head.z)>head.y;
-  sub.step(dt,{under:state.dive!=="Surface",depth:wantDepth(),snorkel:!!state.snort},speed,gap>2?0:gap*rate,awash,tell);
+  sub.step(dt,{under:state.dive!=="Surface",depth:wantDepth(),snorkel:!!state.snort},revs,gap>2?0:gap*rate,awash,tell);
+  stepMeet(dt,speed*(gap>2?0:gap*rate));
   state.batt=sub.batt;state.at=now;Object.keys(AIR).forEach(k=>{state[k]=sub[k];});
   const shade=Math.exp(-Math.max(0,sub.d-12)/26);          /* direct sunlight scatters away, leaving a soft glow from above */
   sun.intensity*=shade;fill.intensity*=shade;amb.intensity+=(1-shade)*.8;
@@ -2627,8 +2754,8 @@ function stepDive(dt){
   slide(hoist.attack,deep?-5.1:0,1.1);slide(hoist.night,away?-4.4:0,1.1);
   slide(hoist.snorkel,sub.snort>0||(state.snort&&state.dive==="Periscope depth"&&Math.abs(sub.d-PERISCOPE)<1.6)?2:away?-3.4:0,.8);
   slide(hoist.aerials,away?-2.4:0,.8);
-  rig.screws.forEach((s,i)=>{s.rotation.x+=(i?1:-1)*dt*speed*1.25;});
-  rig.cav.step(dt,state.speed,speed,sub.d,rig.screws[1].rotation.x,camUnder);
+  rig.screws.forEach((s,i)=>{s.rotation.x+=(i?1:-1)*dt*revs*1.25*(1+rough.race*.9);});
+  rig.cav.step(dt,state.speed,revs,sub.d,rig.screws[1].rotation.x,camUnder);
   rig.planes.forEach(p=>{const out=clamp((sub.below-.6)*2.5,0,1);p.g.visible=out>.02;p.g.scale.z=.45+.55*out;p.f.rotation.z=-sub.planes*.45*-1;});
 
   /* air leaving the tanks: plumes along the casing while awash, streams of bubbles below */
@@ -2653,7 +2780,44 @@ function stepDive(dt){
   creakAt-=dt;
   if(creakAt<0){creakAt=rand(14,40);if(sub.d>85){diveNoise("creak");if(Math.random()<.35)log("The hull creaks, taking the weight of the sea.");}}
 }
-function orderSpeed(){return sub.engine==="electric"&&sub.batt<=0?0:RUN[sub.engine][state.speed];}
+/* ---------- rough weather: speed lost to the sea, and the captain's judgement ---------- */
+const RACE_FROM=.012, RACE_FULL=.026;
+const EASE=.7;                                                  /* revolutions kept when the captain eases */
+const heavy=sea=>smooth(.95,2.1,sea);                           /* 0 in a slight sea, 1 in a heavy swell */
+function captainEases(sea,from){return state.captain!==false&&heavy(sea)>from&&(state.speed==="Half"||state.speed==="Full");}
+function orderSpeed(){
+  const kn=sub.knots(state.speed,rough.eased?EASE:1);
+  return inCompany()&&sub.d<8?Math.min(kn,4):kn;        /* slow and steady while keeping station */
+}
+function stepRough(dt){
+  const h=heavy(wx.sea), up=sub.d<8&&sub.below<.05;
+  const felt=Math.exp(-Math.max(0,sub.d-DRAFT)/12);             /* the sea lets go of her as she goes down */
+  const ease=sub.d<8&&captainEases(wx.sea,rough.eased?.45:.6);
+  if(ease!==rough.eased){
+    rough.eased=ease;
+    if(ease)log("Captain eases the engines to spare the boat and the watch. It is calmer below.");
+    else if(h<=.45)log("The sea is going down. Back to the ordered revolutions.");
+  }
+  /* a crest met head on checks her way for a moment */
+  const meets=smooth(46,32,breaker.x)*smooth(12,26,breaker.x)*smooth(1.6,3.2,breaker.amp);
+  rough.loss=felt*(.2*h+.1*meets);
+  /* stern high with the bow buried: the screws draw air and race */
+  const lifted=up?smooth(RACE_FROM,RACE_FULL,-ride.p[1])*h:0;
+  rough.race+=(lifted-rough.race)*(1-Math.exp(-dt/.35));
+  if(rough.race>.5&&T-rough.lastRace>60){rough.lastRace=T;log("Stern up, screws racing.");}
+  if(rough.race>.25){
+    tmpP.set(-33,0,rand(-2.5,2.5)).applyMatrix4(boat.matrixWorld);tmpP.y=waveHeight(tmpP.x,tmpP.z)+.1;
+    if(Math.random()<rough.race*dt*30)mist.emit(tmpP,tmpV.set(-rand(.5,3),rand(1,3.5),rand(-1.5,1.5)),rand(.6,1.4));
+  }
+  /* the watch duck behind the coaming as a big one comes aboard, and the hatch is shut against it */
+  const over=up?smooth(30,14,breaker.x)*smooth(-18,-4,breaker.x)*smooth(1.6,2.8,breaker.amp):0;
+  rough.brace+=(over-rough.brace)*(1-Math.exp(-dt/.25));
+  if(up&&state.captain!==false&&breaker.amp>3.9&&breaker.x<34&&breaker.x>20&&T-rough.lastShut>90){
+    rough.lastShut=T;rough.shut=5;log("Sea coming over the bridge. Hatch shut until it passes.");
+  }
+  rough.shut=Math.max(0,rough.shut-dt);
+  rough.lid+=((rough.shut>0&&up?1:0)-rough.lid)*(1-Math.exp(-dt/.3));
+}
 
 group("dives",["Surface","Periscope depth","Set depth"],"dive",()=>diveOrdered());
 function order(n){$("dive-"+n.replace(/\s/g,"-")).click();}
@@ -2683,24 +2847,182 @@ function showPlant(){
   $("rCO2").textContent=sub.co2.toFixed(sub.co2<.1?2:1)+"%";$("rCO2").style.color=sub.co2>=2?"#ff9b7a":"";
   $("bStores").disabled=sub.d>=7.2||storesLeft()>=100;
   $("bSnort").disabled=!atPD&&!state.snort;$("bSnort").setAttribute("aria-pressed",!!state.snort);
-  const up=chargeAt(sub.batt,speed,sub.engine), use=drainAt(speed);
+  const up=chargeAt(sub.batt,revs,sub.engine), use=drainAt(revs);
   let t;
   if(sub.engine==="electric"){
     const left=sub.batt/use;
-    t="On batteries, "+(speed<.3?"motors stopped":speed<6.2?"creeping motors":"main motors")+": using "+(use*100).toFixed(use<.02?1:0)+"% an hour, "+span(left)+" left"+(speed>.3?", about "+Math.round(left*speed)+" miles":"")+".";
+    t="On batteries, "+(revs<.3?"motors stopped":revs<6.2?"creeping motors":"main motors")+": using "+(use*100).toFixed(use<.02?1:0)+"% an hour, "+span(left)+" left"+(speed>.3?", about "+Math.round(left*speed)+" miles":"")+".";
   }else if(sub.valve)t="Snorkel valve shut by a wave. Diesels breathing the boat's own air.";
   else{
     let h=0;if(up){h=sub.batt<.8?(.8-sub.batt)*4.2+1.55:4.2*Math.log(Math.max(1,(1-(sub.batt-.8)*3.75)/.27))/3.75;}
     t=(sub.engine==="snorkel"?"Diesels on the snorkel: ":"Diesels: ")+(sub.batt>.995?"batteries full.":up?"charging, full in about "+span(h)+".":"all power to the screws, no charging at this speed.");
   }
+  if(rough.eased)t="Captain has eased the engines for the sea. "+t;
+  else if(sub.d<8&&rough.loss>.04)t="Rough sea is costing about "+Math.round(rough.loss*100)+"% of her speed. "+t;
   if(sub.d>100)t+=" Seabed "+Math.round(-sub.d-sea3.floorUnder())+" m under the keel.";
-  const airing=sub.engine==="diesel"||(sub.engine==="snorkel"&&!sub.valve);
+  const airing=sub.airing;
   if(airing&&(sub.co2>.3||sub.o2<20.5))t+=" Airing the boat.";
   else if(!airing&&(sub.lime<=0||sub.oxy<=0))t+=" Air stores spent, so it is going stale.";
   if(storesLeft()<100&&storesLeft()>0)t+=" Air stores "+storesLeft()+"%.";
+  if(state.meet)t=meetText()+" "+t;
+  if(sub.fuel<=0)t="Bunkers empty. "+t;
+  const oil=sub.fuel*100;
+  $("rFuel").textContent=(oil<10?oil.toFixed(1):oil<100?Math.floor(oil):100)+"%";$("rFuel").style.color=oil<15?"#ff9b7a":"";
+  showMeet();
   $("plant").textContent=(sub.phase==="surfaced"||sub.phase==="submerged"?"":sub.phase[0].toUpperCase()+sub.phase.slice(1)+". ")+t;
   $("where").textContent="Petrel, a Type XXI, "+(sub.d<7.2?"on the surface":sub.snort===1?"breathing through a pipe":sub.d<17.5&&sub.tanks>=1?"at periscope depth":"under the sea")+", nowhere in a hurry";
 }
+
+/* ---------- the Milk Cow: a supply boat of our own design, the Pelican ----------
+   Signal, turn on to the meeting course, keep station astern of her and take the hose. The real Type XIV supply
+   boats were gone before the Type XXI was at sea, so this meeting is make-believe. Transfer times are shortened. */
+const HOME_COURSE=247, CLOSE=["approach","rig","pump","cast"], PHASES=["passage","wait"].concat(CLOSE,["leave"]);
+const SECS={approach:60,rig:25,pump:90,cast:20,leave:45};
+function checkMeet(m){
+  if(!m||!PHASES.includes(m.phase))return null;
+  const n=(v,lo,hi,d)=>Number.isFinite(v)?clamp(v,lo,hi):d;
+  return {phase:m.phase,left:n(m.left,0,60,0),brg:n(m.brg,0,360,HOME_COURSE),t:n(m.t,0,120,0),got:n(m.got,0,1,1),told:""};
+}
+state.meet=checkMeet(state.meet);
+let course=state.meet&&state.meet.phase!=="leave"?state.meet.brg:HOME_COURSE;
+function inCompany(){return !!state.meet&&(state.meet.phase==="wait"||CLOSE.includes(state.meet.phase));}
+
+const cow=(function(){
+  const g=new THREE.Group();g.userData.live=true;g.visible=false;scene.add(g);
+  const hull=new THREE.LatheGeometry([[0,-32],[1.2,-29],[2.7,-23],[4.1,-13],[4.6,-2],[4.6,9],[4.1,18],[2.8,26],[1.3,31],[0,32.5]].map(q=>new THREE.Vector2(q[0],q[1])),28);
+  const h=add(hull,M.hull,0,-1,0,g);h.rotation.z=-Math.PI/2;h.scale.z=1.05;h.scale.x=.9;
+  add(new THREE.BoxGeometry(46,.5,4.4),M.deck,-1,3,0,g);
+  add(new THREE.BoxGeometry(46,1,3.6),M.trim,-1,2.4,0,g);
+  const tower=add(new THREE.CylinderGeometry(2,2.3,3.6,28),M.tower,4,4.9,0,g);tower.scale.x=2;
+  const rim=add(new THREE.TorusGeometry(2,.09,8,40),M.rail,4,7.6,0,g);rim.rotation.x=Math.PI/2;rim.scale.x=2;
+  for(let i=0;i<12;i++){const a=i/12*TAU;add(new THREE.CylinderGeometry(.04,.04,.9,6),M.rail,4+Math.cos(a)*4,7.15,Math.sin(a)*2,g);}
+  const band=add(new THREE.CylinderGeometry(2.09,2.11,.35,28,1,true),M.oil,4,6.1,0,g);band.scale.x=2;
+  add(new THREE.CylinderGeometry(.11,.13,4.2,10),M.rail,5,8.8,0,g);
+  add(new THREE.CylinderGeometry(.09,.11,3,10),M.rail,2.4,8.2,.4,g);
+  [-16,-9,13,20].forEach(x=>add(new THREE.CylinderGeometry(.9,.9,.25,20),M.dark,x,3.35,0,g));
+  add(new THREE.CylinderGeometry(.14,.18,4,10),M.rail,-21,5.2,0,g);                    /* derrick for the hose */
+  const boom=add(new THREE.CylinderGeometry(.08,.1,6,8),M.rail,-23.6,6.4,0,g);boom.rotation.z=1.1;
+  const reel=add(new THREE.CylinderGeometry(.75,.75,1.6,18),M.dark,-24,3.9,0,g);reel.rotation.x=Math.PI/2;
+  [-3,3].forEach(x=>add(new THREE.BoxGeometry(2.4,.9,1.4),M.trim,x-13,3.7,0,g));         /* crates of stores */
+  [[6.2,6.7,.5,0,{cap:"peaked",white:true,hands:"binoculars",sweep:.4}],[2.6,6.7,-.6,2.6,{hands:"rail",sweep:.4}],
+   [-25.5,3.25,1.2,Math.PI,{coat:P.drill,cap:"drill",hands:"rail"}],[-22,3.25,-1.3,Math.PI-.4,{coat:P.drill,cap:"drill",hands:"rest",sweep:.4}],
+   [-11,3.25,1.3,-1.8,{cap:"drill",hands:"mug",look:.6}]].forEach(([x,y,z,face,o])=>sailor(x,y,z,face,Object.assign({parent:g},o)));
+  bake(g);
+  g.traverse(o=>{if(o.isMesh){o.layers.enable(1);o.castShadow=o.receiveShadow=true;}});
+
+  /* the hose, floating between her stern and our bow, with orange floats along it */
+  const hose=new THREE.Mesh(new THREE.BufferGeometry(),M.dark);hose.frustumCulled=false;hose.visible=false;hose.layers.enable(1);scene.add(hose);
+  const floats=[0,1,2,3,4,5,6].map(()=>{const f=ball(.45,M.oil,0,0,0,scene,1,.8,1);f.visible=false;f.layers.enable(1);return f;});
+  function lay(reach){
+    const show=reach>.02;hose.visible=show;
+    if(!show){floats.forEach(f=>f.visible=false);return;}
+    g.updateMatrixWorld();boat.updateMatrixWorld();
+    const a=V3(-24,4,0).applyMatrix4(g.matrixWorld), b=V3(33.5,deckY(33.5)+.25,0).applyMatrix4(boat.matrixWorld);
+    const wet=u=>{const q=V3(lerp(a.x,b.x,u),0,lerp(a.z,b.z,u)+Math.sin(u*Math.PI)*4);q.y=waveHeight(q.x,q.z)+.18;return q;};
+    const stern=V3(-33,0,0).applyMatrix4(g.matrixWorld);stern.y=waveHeight(stern.x,stern.z)+.3;
+    const curve=new THREE.CatmullRomCurve3([a,stern,wet(.34),wet(.5),wet(.66),wet(.88),b]);
+    const pts=[];for(let i=0;i<=30;i++)pts.push(curve.getPoint(i/30*clamp(reach,.03,1)));
+    hose.geometry.dispose();hose.geometry=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),48,.24,6,false);
+    floats.forEach((f,i)=>{const u=(i+1.5)/10;f.visible=u<reach;if(f.visible)f.position.copy(curve.getPoint(u));});
+  }
+
+  let fresh=true, handT=null;
+  const spot=V3(0,0,0);
+  function step(dt){
+    const m=state.meet;
+    let ph=m?m.phase:"";
+    /* where she should be */
+    if(ph==="passage"&&m.left<4)spot.set(330+m.left*300,0,-120);
+    else if(ph==="wait")spot.set(300,0,-100);
+    else if(CLOSE.includes(ph))spot.set(104,0,-9);
+    else if(ph==="leave")spot.set(520,0,-320);
+    const seen=!!ph&&(ph!=="passage"||m.left<4);
+    if(!seen){g.visible=false;fresh=true;}
+    else{
+      if(fresh){g.position.set(spot.x,0,spot.z);if(ph==="leave")g.position.set(104,0,-9);fresh=false;}
+      g.visible=true;
+      const k=1-Math.exp(-dt/(ph==="leave"?28:14));
+      g.position.x+=(spot.x-g.position.x)*k;g.position.z+=(spot.z-g.position.z)*k;
+      const x=g.position.x,z=g.position.z, fore=waveHeight(x+22,z), aft=waveHeight(x-22,z), mid=waveHeight(x,z);
+      g.position.y+=((fore+aft+mid*2)/4-g.position.y)*(1-Math.exp(-dt/1.2));
+      g.rotation.z+=(Math.atan2(fore-aft,44)*.6-g.rotation.z)*(1-Math.exp(-dt/1.2));
+      g.rotation.y+=((ph==="leave"?.5:0)-g.rotation.y)*(1-Math.exp(-dt/6));
+    }
+    lay(!g.visible?0:ph==="rig"?m.t/SECS.rig:ph==="pump"?1:ph==="cast"?1-m.t/SECS.cast:0);
+    /* our two hands climb out of the hatch and walk forward, and go back the same way */
+    const out=(ph==="approach"&&m.t>28||ph==="rig"||ph==="pump"||ph==="cast")&&state.dive==="Surface";
+    hands.forEach(c=>{
+      const want=out?0:c.route.total;
+      if(c.t===undefined)c.t=want;
+      const rate=state.dive==="Surface"?1:c.route.total/(CLEAR-1);
+      c.t+=clamp(want-c.t,-dt*rate,dt*rate);place(c,c.t);
+    });
+  }
+  return {g,step};
+})();
+
+function callCow(){
+  if(state.meet){
+    if(state.meet.phase==="leave")return;
+    log("Rendezvous cancelled. Back to our old course.");state.meet=null;save();showMeet();return;
+  }
+  const left=Math.round(rand(12,30)), brg=Math.round((HOME_COURSE+(Math.random()<.5?-1:1)*rand(35,110)+360)%360);
+  state.meet={phase:"passage",left,brg,t:0,got:sub.fuel,told:""};
+  const kn=sub.knots(state.speed);
+  log("Signal sent. Pelican replies: meet on bearing "+brg+"\u00b0, "+left+" miles off.");
+  log(kn>.5?"Coming round. About "+span(left/kn)+" at this speed.":"Order some speed to get us there.");
+  save();showMeet();showPlant();
+}
+/* one tick of the meeting: `miles` is how far we have run, in ship time; the work alongside takes real seconds */
+function stepMeet(dt,miles){
+  const want=state.meet&&state.meet.phase!=="leave"?state.meet.brg:HOME_COURSE;
+  const turn=((want-course)%360+540)%360-180;
+  course=(course+clamp(turn,-dt*3,dt*3)+360)%360;
+  const m=state.meet;
+  if(m){
+    const up=state.dive==="Surface"&&sub.d<8&&sub.below<.05, calm=wx.sea<1.3;
+    const next=(phase,text)=>{m.phase=phase;m.t=0;m.told="";if(text)log(text);save();showMeet();};
+    const once=text=>{if(m.told!==text){m.told=text;log(text);}};
+    if(m.phase==="passage"){
+      if(sub.fuel<=0||sub.batt<=0)miles=Math.max(miles,8*dt/3600);      /* adrift or creeping: she comes to us */
+      m.left=Math.max(0,m.left-miles);
+      if(m.left<4&&m.told!=="seen"){m.told="seen";log("Lookout: smoke on the horizon. It is the Pelican.");}
+      if(m.left<=.3)next("wait");
+    }else if(m.phase==="wait"){
+      if(!up)once("Pelican is standing by. Surface to take the hose.");
+      else if(!calm)once("Too rough to pass a hose. Standing off until the sea goes down.");
+      else next("approach","Closing astern of the Pelican. Hands to the foredeck.");
+    }else if(m.phase==="leave"){
+      m.t+=dt;if(m.t>=SECS.leave){state.meet=null;save();showMeet();}
+    }else{
+      m.t+=dt;
+      if(m.phase!=="cast"&&(!up||!calm))next("wait",!up?"Cast off! Hose slipped before diving.":"Sea getting up. Cast off the hose.");
+      else if(m.phase==="approach"){if(m.t>=SECS.approach)next("rig","Line across. Hauling the hose aboard.");}
+      else if(m.phase==="rig"){if(m.t>=SECS.rig){m.got=sub.fuel;sub.lime=sub.oxy=1;next("pump","Hose connected. Pumping fuel. Bread and air stores come over too.");}}
+      else if(m.phase==="pump"){
+        sub.fuel=Math.min(1,m.got+(1-m.got)*m.t/SECS.pump);
+        if(m.t>=SECS.pump){sub.fuel=1;next("cast","Bunkers full. Casting off.");}
+      }else if(m.t>=SECS.cast)next("leave","Pelican dips her flag and turns away. Resuming our course.");
+      state.fuel=sub.fuel;
+    }
+  }
+  cow.step(dt);
+}
+const MEETING={wait:"Pelican standing by.",approach:"Closing the Pelican.",rig:"Passing the hose.",pump:"Taking on fuel.",cast:"Casting off.",leave:"Parting company."};
+function meetText(){
+  const m=state.meet;if(!m)return "";
+  if(m.phase!=="passage")return MEETING[m.phase];
+  const kn=sub.knots(state.speed);
+  return "Milk Cow bearing "+m.brg+"\u00b0, "+(m.left<10?m.left.toFixed(1):Math.round(m.left))+" miles"+(kn>.5?", "+span(m.left/kn):"")+".";
+}
+function showMeet(){
+  const b=$("bCow"), v=$("view-Rendezvous");
+  b.textContent=state.meet&&state.meet.phase!=="leave"?"Cancel rendezvous":"Call the Milk Cow";
+  b.disabled=state.meet?state.meet.phase==="leave":sub.d>=17.5;
+  if(v)v.hidden=!state.meet;
+  if(!state.meet&&state.view==="Rendezvous")$("view-Orbit").click();
+}
+$("bCow").onclick=callCow;
 
 /* ---------- cinematic rendering: shadows, mirror image, bloom, light shafts, film grade ---------- */
 const cine=(function(){
@@ -2864,14 +3186,15 @@ addEventListener("resize",resize);resize();
 
 /* ---------- loop ---------- */
 let last=performance.now(), heading=247, readAge=1, raf=0;
-speed=orderSpeed();boat.position.y=sinkY;boat.updateMatrixWorld();
+speed=revs=orderSpeed();boat.position.y=sinkY;boat.updateMatrixWorld();
 const ride={p:[0,0,0],v:[0,0,0]};
 const tmpP=V3(0,0,0), tmpV=V3(0,0,0);
 function frame(now){
   const dt=clamp((now-last)/1000,0,.05);last=now;T+=dt;
   const tgt=target(), k=1-Math.exp(-dt/3.5);
   for(const key in wx)wx[key]+=(tgt[key]-wx[key])*k;
-  {const o=orderSpeed();speed+=(o-speed)*(1-Math.exp(-dt/(sub.d>9?9:4)));}
+  {const o=orderSpeed();revs+=(o-revs)*(1-Math.exp(-dt/(sub.d>9?9:4)));}
+  stepRough(dt);speed=revs*(1-rough.loss);
   const before=state.hour;
   state.hour=state.rate==="My clock"?nowHour():(state.hour+dt*RATES[state.rate])%24;
   const passed=h=>before<h&&state.hour>=h&&state.hour-before<.5;
@@ -2919,7 +3242,7 @@ function frame(now){
 
   /* crew and lamps: the watch breathes, sweeps the horizon and glances about */
   const calm=wx.sea<.9&&wx.rain<.2&&speed<11&&sub.phase==="surfaced"&&state.dive==="Surface";
-  crew.concat(idlers).forEach(c=>{
+  crew.concat(idlers,hands).forEach(c=>{
     c.up.rotation.y=Math.sin(T*.13+c.seed*3)*c.sweep;
     c.up.position.y=Math.sin(T*1.5+c.seed)*.005;
     c.head.rotation.y=c.offset+Math.sin(T*.23+c.seed)*Math.sin(T*.071+c.seed*2)*c.look;
@@ -3048,7 +3371,7 @@ function frame(now){
   readAge+=dt;
   if(readAge>.25){
     readAge=0;
-    heading=247+Math.sin(T*.05)*2;
+    heading=(course+Math.sin(T*.05)*2+360)%360;
     $("rTime").textContent=clock(state.hour);
     $("rHead").textContent=Math.round(heading)+"\u00b0";
     $("rSpeed").textContent=speed.toFixed(1)+" kn";
