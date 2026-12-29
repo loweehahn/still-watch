@@ -2841,6 +2841,9 @@ function diveOrdered(){
     order(lastDive==="Surface"?"Periscope depth":lastDive);return;}
   if(state.dive!=="Periscope depth")cam.peek=false;
   if(state.dive!=="Surface"&&sub.batt<.05&&sub.d<8){log("Not enough battery to dive. Let the diesels charge first.");order("Surface");return;}
+  /* diving uses no compressed air, so asking for enough to surface before she goes down means she can always come up */
+  if(state.dive!=="Surface"&&lastDive==="Surface"&&sub.tanks<1&&sub.air<BLOW_NEED){
+    log("Not enough compressed air to dive. Let the compressors charge to "+BLOW_NEED*100+"% first.");order("Surface");return;}
   if(state.dive!=="Surface"&&(sub.co2>=3||sub.o2<=17)&&sub.d<8){log("Air the boat out first. A few minutes with the hatch open will do.");order("Surface");return;}
   if(state.dive!=="Periscope depth")state.snort=false;
   if(state.dive==="Set depth"&&sub.d>9)log("New depth, "+state.depth+" metres.");
@@ -2865,6 +2868,9 @@ function showPlant(){
   $("rAir").textContent=Math.floor(sub.air*100+.001)+"%";$("rAir").style.color=sub.air<BLOW_NEED?"#ff9b7a":"";
   const stuck=sub.short(), up2=$("dive-Surface");
   up2.setAttribute("aria-disabled",stuck);up2.title=stuck?"Needs "+BLOW_NEED*100+"% compressed air: snorkel at periscope depth":"";
+  const low=state.dive==="Surface"&&sub.tanks<1&&sub.air<BLOW_NEED;
+  ["dive-Periscope-depth","dive-Set-depth"].forEach(id=>{const b=$(id);b.setAttribute("aria-disabled",low);
+    b.title=low?"Needs "+BLOW_NEED*100+"% compressed air":"";});
   $("bStores").disabled=sub.d>=7.2||storesLeft()>=100;
   $("bSnort").disabled=!atPD&&!state.snort;$("bSnort").setAttribute("aria-pressed",!!state.snort);
   const up=chargeAt(sub.batt,revs,sub.engine), use=drainAt(revs);
