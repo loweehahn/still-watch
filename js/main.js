@@ -1,231 +1,363 @@
 "use strict";
 /* ---------- loop ---------- */
-let last=performance.now(), heading=247, readAge=1, raf=0;
-speed=revs=orderSpeed();boat.position.y=sinkY;boat.updateMatrixWorld();
-const ride={p:[0,0,0],v:[0,0,0]};
-const tmpP=V3(0,0,0), tmpV=V3(0,0,0);
-function frame(now){
-  const dt=clamp((now-last)/1000,0,.05);last=now;T+=dt;
-  const tgt=target(), k=1-Math.exp(-dt/3.5);
-  for(const key in wx)wx[key]+=(tgt[key]-wx[key])*k;
-  {const o=orderSpeed();revs+=(o-revs)*(1-Math.exp(-dt/(sub.d>9?9:4)));}
-  stepRough(dt);speed=revs*(1-rough.loss);
-  const before=state.hour;
-  state.hour=state.rate==="My clock"?nowHour():(state.hour+dt*RATES[state.rate])%24;
-  const passed=h=>before<h&&state.hour>=h&&state.hour-before<.5;
-  if(passed(daylight.rise))log("Sunrise. The night watch goes below.");
-  if(passed(daylight.set))log("Sun going down. Lamps lit.");
-  dist+=speed*.514*dt;
+let last = performance.now(),
+  heading = 247,
+  readAge = 1,
+  raf = 0;
+speed = revs = orderSpeed();
+boat.position.y = sinkY;
+boat.updateMatrixWorld();
+const ride = { p: [0, 0, 0], v: [0, 0, 0] };
+const tmpP = V3(0, 0, 0),
+  tmpV = V3(0, 0, 0);
+function frame(now) {
+  const dt = clamp((now - last) / 1000, 0, 0.05);
+  last = now;
+  T += dt;
+  const tgt = target(),
+    k = 1 - Math.exp(-dt / 3.5);
+  for (const key in wx) wx[key] += (tgt[key] - wx[key]) * k;
+  {
+    const o = orderSpeed();
+    revs += (o - revs) * (1 - Math.exp(-dt / (sub.d > 9 ? 9 : 4)));
+  }
+  stepRough(dt);
+  speed = revs * (1 - rough.loss);
+  const before = state.hour;
+  state.hour = state.rate === "My clock" ? nowHour() : (state.hour + dt * RATES[state.rate]) % 24;
+  const passed = (h) => before < h && state.hour >= h && state.hour - before < 0.5;
+  if (passed(daylight.rise)) log("Sunrise. The night watch goes below.");
+  if (passed(daylight.set)) log("Sun going down. Lamps lit.");
+  dist += speed * 0.514 * dt;
   /* Seen from below, ripples streaming past at her true speed churn the sky behind them and look far too quick.
      So while the camera is submerged the surface runs slower, both the waves and her way past them. */
-  const ease=1-Math.exp(-dt/1.2);
-  seaRate+=((camUnder?UNDER_RATE:1)-seaRate)*ease;seaT+=dt*seaRate;
-  seaWay+=((camUnder?UNDER_WAY:1)-seaWay)*ease;seaRun+=speed*.514*dt*seaWay;
-  stepWaves();stepSea(dt);updateSky();
+  const ease = 1 - Math.exp(-dt / 1.2);
+  seaRate += ((camUnder ? UNDER_RATE : 1) - seaRate) * ease;
+  seaT += dt * seaRate;
+  seaWay += ((camUnder ? UNDER_WAY : 1) - seaWay) * ease;
+  seaRun += speed * 0.514 * dt * seaWay;
+  stepWaves();
+  stepSea(dt);
+  updateSky();
 
-  U.uTime.value=T%LOOP;U.uCloud.value=wx.cloud;U.uOver.value=wx.over;U.uFog.value=wx.fog;
-  U.uSea.value=wx.sea;U.uDist.value=seaRun%TILE;U.uRun.value=dist%TILE;U.uSpeed.value=speed;U.uRain.value=wx.rain;
-  scene.fog.density=wx.fog*.8;
+  U.uTime.value = T % LOOP;
+  U.uCloud.value = wx.cloud;
+  U.uOver.value = wx.over;
+  U.uFog.value = wx.fog;
+  U.uSea.value = wx.sea;
+  U.uDist.value = seaRun % TILE;
+  U.uRun.value = dist % TILE;
+  U.uSpeed.value = speed;
+  U.uRain.value = wx.rain;
+  scene.fog.density = wx.fog * 0.8;
 
   /* a big sea every so often once it is rough enough */
-  const big=wx.sea>.95?lerp(1.5,4.4,smooth(.95,2.1,wx.sea)):0;
-  breaker.wait-=dt;
-  if(big&&breaker.wait<=0&&breaker.x<-125||big&&breaker.wait<=0&&breaker.x===999){
-    breaker.x=95;breaker.peak=big*rand(.8,1.12);breaker.seed=rand(0,9);
-    breaker.wait=lerp(30,11,smooth(.95,2.1,wx.sea))*rand(.8,1.3);
+  const big = wx.sea > 0.95 ? lerp(1.5, 4.4, smooth(0.95, 2.1, wx.sea)) : 0;
+  breaker.wait -= dt;
+  if ((big && breaker.wait <= 0 && breaker.x < -125) || (big && breaker.wait <= 0 && breaker.x === 999)) {
+    breaker.x = 95;
+    breaker.peak = big * rand(0.8, 1.12);
+    breaker.seed = rand(0, 9);
+    breaker.wait = lerp(30, 11, smooth(0.95, 2.1, wx.sea)) * rand(0.8, 1.3);
   }
-  if(breaker.x<999&&breaker.x>=-125){
-    breaker.x-=dt*(10*seaRate+speed*.514*seaWay);
-    breaker.amp=breaker.peak*smooth(-125,-70,breaker.x)*(1-smooth(55,95,breaker.x));
-    if(breaker.x<36&&breaker.x>26&&breaker.peak>1.9&&T-breaker.told>30){breaker.told=T;log("Green water over the bow!");}
-  }else breaker.amp=0;
-  U.uBreak.value.set(breaker.x,breaker.amp,breaker.seed);
+  if (breaker.x < 999 && breaker.x >= -125) {
+    breaker.x -= dt * (10 * seaRate + speed * 0.514 * seaWay);
+    breaker.amp = breaker.peak * smooth(-125, -70, breaker.x) * (1 - smooth(55, 95, breaker.x));
+    if (breaker.x < 36 && breaker.x > 26 && breaker.peak > 1.9 && T - breaker.told > 30) {
+      breaker.told = T;
+      log("Green water over the bow!");
+    }
+  } else breaker.amp = 0;
+  U.uBreak.value.set(breaker.x, breaker.amp, breaker.seed);
 
   /* buoyancy: she is heavy, so she lags the sea and lets the crests come aboard */
-  const sea=(x,z)=>waveHeight(x,z)-breakH(x,z)*.86;
-  const bow=sea(25,0), mid=sea(0,0), stern=sea(-25,0);
-  const port=sea(0,-6), stbd=sea(0,6);
-  const goal=[(bow+mid*2+stern)/4*.6,(bow-stern)/50*.55,(port-stbd)/12*.35+Math.sin(T*.62)*.018*(.5+wx.sea)];
-  goal.forEach((g,i)=>{
-    ride.v[i]+=((g-ride.p[i])*[3,2.4,3.5][i]-ride.v[i]*[2.2,1.9,2.1][i])*dt;
-    ride.p[i]+=ride.v[i]*dt;
+  const sea = (x, z) => waveHeight(x, z) - breakH(x, z) * 0.86;
+  const bow = sea(25, 0),
+    mid = sea(0, 0),
+    stern = sea(-25, 0);
+  const port = sea(0, -6),
+    stbd = sea(0, 6);
+  const goal = [
+    ((bow + mid * 2 + stern) / 4) * 0.6,
+    ((bow - stern) / 50) * 0.55,
+    ((port - stbd) / 12) * 0.35 + Math.sin(T * 0.62) * 0.018 * (0.5 + wx.sea),
+  ];
+  goal.forEach((g, i) => {
+    ride.v[i] += ((g - ride.p[i]) * [3, 2.4, 3.5][i] - ride.v[i] * [2.2, 1.9, 2.1][i]) * dt;
+    ride.p[i] += ride.v[i] * dt;
   });
   stepDive(dt);
-  const feel=Math.exp(-Math.max(0,sub.d-DRAFT)/6);          /* wave motion dies away with depth */
-  boat.position.y=sinkY+ride.p[0]*feel;boat.rotation.z=ride.p[1]*feel+sub.pitch;boat.rotation.x=ride.p[2]*feel;
+  const feel = Math.exp(-Math.max(0, sub.d - DRAFT) / 6); /* wave motion dies away with depth */
+  boat.position.y = sinkY + ride.p[0] * feel;
+  boat.rotation.z = ride.p[1] * feel + sub.pitch;
+  boat.rotation.x = ride.p[2] * feel;
   boat.updateMatrixWorld();
-  sun.target.position.y=boat.position.y;sun.target.updateMatrixWorld();sun.position.y+=boat.position.y;
-  U.uTop.value=topside;U.uMast.value=(1-topside)*(sub.d<17.5?1:0);
-  const awash=sub.d<11;deck.sheet.visible=awash;
-  const hit=awash?deck.step(dt):0;
-  if(hit>.15)crash(hit);
+  sun.target.position.y = boat.position.y;
+  sun.target.updateMatrixWorld();
+  sun.position.y += boat.position.y;
+  U.uTop.value = topside;
+  U.uMast.value = (1 - topside) * (sub.d < 17.5 ? 1 : 0);
+  const awash = sub.d < 11;
+  deck.sheet.visible = awash;
+  const hit = awash ? deck.step(dt) : 0;
+  if (hit > 0.15) crash(hit);
 
   /* crew and lamps: the watch breathes, sweeps the horizon and glances about */
-  const calm=wx.sea<.9&&wx.rain<.2&&speed<11&&sub.phase==="surfaced"&&state.dive==="Surface";
-  crew.concat(idlers,hands).forEach(c=>{
-    c.up.rotation.y=Math.sin(T*.13+c.seed*3)*c.sweep;
-    c.up.position.y=Math.sin(T*1.5+c.seed)*.005;
-    c.head.rotation.y=c.offset+Math.sin(T*.23+c.seed)*Math.sin(T*.071+c.seed*2)*c.look;
+  const calm =
+    wx.sea < 0.9 && wx.rain < 0.2 && speed < 11 && sub.phase === "surfaced" && state.dive === "Surface";
+  crew.concat(idlers, hands).forEach((c) => {
+    c.up.rotation.y = Math.sin(T * 0.13 + c.seed * 3) * c.sweep;
+    c.up.position.y = Math.sin(T * 1.5 + c.seed) * 0.005;
+    c.head.rotation.y = c.offset + Math.sin(T * 0.23 + c.seed) * Math.sin(T * 0.071 + c.seed * 2) * c.look;
   });
-  moveCrew(dt,wx.sea<.9&&wx.rain<.2&&speed<11);
-  const dark=Math.max(U.uNight.value,wx.fog>.005?.6:0,(1-dayness)*.9);
-  const lit=dark*(sub.below>.3?0:1);                         /* lamps out before diving */
-  const haze=clamp(wx.fog*70+wx.rain*.6,0,1), hdr=U.uHDR.value;         /* wet air spreads the light */
-  lamps.forEach(l=>{
-    const breathe=1+.035*Math.sin(T*7.3+l.seed)*Math.sin(T*2.9+l.seed*2);
-    const halo=l.size*(3.8+3*haze)*breathe, core=l.size*.3*breathe;
-    l.halo.visible=l.core.visible=lit>.05;
-    l.halo.scale.set(halo,halo,1);l.core.scale.set(core,core,1);
-    l.halo.material.opacity=lit*(.85-.2*haze);l.core.material.opacity=lit;
-    l.halo.material.color.copy(l.tint).multiplyScalar(hdr?1.5:1);
-    l.core.material.color.copy(l.hot).multiplyScalar(hdr?2:1);
-    l.bulb.material.color.copy(l.tint).multiplyScalar(.22+lit*(hdr?2.2:.78));     /* dull glass when off */
+  moveCrew(dt, wx.sea < 0.9 && wx.rain < 0.2 && speed < 11);
+  const dark = Math.max(U.uNight.value, wx.fog > 0.005 ? 0.6 : 0, (1 - dayness) * 0.9);
+  const lit = dark * (sub.below > 0.3 ? 0 : 1); /* lamps out before diving */
+  const haze = clamp(wx.fog * 70 + wx.rain * 0.6, 0, 1),
+    hdr = U.uHDR.value; /* wet air spreads the light */
+  lamps.forEach((l) => {
+    const breathe = 1 + 0.035 * Math.sin(T * 7.3 + l.seed) * Math.sin(T * 2.9 + l.seed * 2);
+    const halo = l.size * (3.8 + 3 * haze) * breathe,
+      core = l.size * 0.3 * breathe;
+    l.halo.visible = l.core.visible = lit > 0.05;
+    l.halo.scale.set(halo, halo, 1);
+    l.core.scale.set(core, core, 1);
+    l.halo.material.opacity = lit * (0.85 - 0.2 * haze);
+    l.core.material.opacity = lit;
+    l.halo.material.color.copy(l.tint).multiplyScalar(hdr ? 1.5 : 1);
+    l.core.material.color.copy(l.hot).multiplyScalar(hdr ? 2 : 1);
+    l.bulb.material.color
+      .copy(l.tint)
+      .multiplyScalar(0.22 + lit * (hdr ? 2.2 : 0.78)); /* dull glass when off */
   });
-  deckLight.intensity=lit*1.3;
+  deckLight.intensity = lit * 1.3;
 
   /* spray torn off the bow wave and the churn astern */
-  const u=clamp(speed/14,0,1)*topside, flow=-speed*.514;
-  let n=(u*u*(520+wx.sea*260))*dt+Math.random();
-  while(n>=1){n--;
-    const s=Math.random()<.5?-1:1, x=38.3-Math.pow(Math.random(),1.6)*11, z=s*(hullHalf(x)*.92+rand(.1,.9));
-    tmpP.set(x,waveHeight(x,z)+rand(0,.5)*u,z);
-    tmpV.set(flow*rand(.1,.5),rand(.5,1.5+u*3.6+wx.sea),s*rand(.3,1+u*2.6));
-    droplets.emit(tmpP,tmpV,rand(.35,1.2));
-    if(Math.random()<.09)sheets.emit(tmpP,tmpV.multiplyScalar(.7),rand(.3,.75),.55);
-    if(Math.random()<.02)mist.emit(tmpP,tmpV.multiplyScalar(.6),rand(.6,1.5),.7);
+  const u = clamp(speed / 14, 0, 1) * topside,
+    flow = -speed * 0.514;
+  let n = u * u * (520 + wx.sea * 260) * dt + Math.random();
+  while (n >= 1) {
+    n--;
+    const s = Math.random() < 0.5 ? -1 : 1,
+      x = 38.3 - Math.pow(Math.random(), 1.6) * 11,
+      z = s * (hullHalf(x) * 0.92 + rand(0.1, 0.9));
+    tmpP.set(x, waveHeight(x, z) + rand(0, 0.5) * u, z);
+    tmpV.set(flow * rand(0.1, 0.5), rand(0.5, 1.5 + u * 3.6 + wx.sea), s * rand(0.3, 1 + u * 2.6));
+    droplets.emit(tmpP, tmpV, rand(0.35, 1.2));
+    if (Math.random() < 0.09) sheets.emit(tmpP, tmpV.multiplyScalar(0.7), rand(0.3, 0.75), 0.55);
+    if (Math.random() < 0.02) mist.emit(tmpP, tmpV.multiplyScalar(0.6), rand(0.6, 1.5), 0.7);
   }
-  n=u*u*160*dt+Math.random();
-  while(n>=1){n--;
-    const x=rand(-44,-35), z=rand(-3,3);
-    tmpP.set(x,waveHeight(x,z)+.1,z);
-    droplets.emit(tmpP,tmpV.set(flow*rand(.4,.9),rand(.4,1.4+u*1.6),rand(-1.4,1.4)),rand(.2,.8));
-    if(Math.random()<.06)sheets.emit(tmpP,tmpV.multiplyScalar(.6),rand(.3,.7),.6);
+  n = u * u * 160 * dt + Math.random();
+  while (n >= 1) {
+    n--;
+    const x = rand(-44, -35),
+      z = rand(-3, 3);
+    tmpP.set(x, waveHeight(x, z) + 0.1, z);
+    droplets.emit(
+      tmpP,
+      tmpV.set(flow * rand(0.4, 0.9), rand(0.4, 1.4 + u * 1.6), rand(-1.4, 1.4)),
+      rand(0.2, 0.8),
+    );
+    if (Math.random() < 0.06) sheets.emit(tmpP, tmpV.multiplyScalar(0.6), rand(0.3, 0.7), 0.6);
   }
-  if(sub.engine==="diesel"&&(speed>.5||sub.batt<.995)&&Math.random()<dt*(4+speed)){
-    tmpP.set(-20,1.5,hullHalf(-20)*.6*(Math.random()<.5?-1:1));
-    smoke.emit(tmpP,tmpV.set(-speed*.45,rand(.4,1.2),rand(-.4,.4)+wx.wind),rand(2,4));
+  if (sub.engine === "diesel" && (speed > 0.5 || sub.batt < 0.995) && Math.random() < dt * (4 + speed)) {
+    tmpP.set(-20, 1.5, hullHalf(-20) * 0.6 * (Math.random() < 0.5 ? -1 : 1));
+    smoke.emit(tmpP, tmpV.set(-speed * 0.45, rand(0.4, 1.2), rand(-0.4, 0.4) + wx.wind), rand(2, 4));
   }
-  smoke.step(dt,-.1);
-  smoke.m.color.copy(U.uHorizon.value).multiplyScalar(.75);
-  rain.visible=wx.rain>.03;
-  if(rain.visible){
-    rain.material.opacity=.34*wx.rain;
-    for(let i=0;i<RN;i++){
-      const d=drops[i];d.y-=28*dt;d.x-=(4+speed*.5)*dt;
-      if(d.y<0){d.y+=35;d.x=rand(-45,45);d.z=rand(-45,45);}
-      if(d.x<-45)d.x+=90;
-      const X=camera.position.x+d.x, Z=camera.position.z+d.z;
-      rainPos.set([X,d.y,Z, X+(.14+speed*.018),d.y+1.1,Z],i*6);
+  smoke.step(dt, -0.1);
+  smoke.m.color.copy(U.uHorizon.value).multiplyScalar(0.75);
+  rain.visible = wx.rain > 0.03;
+  if (rain.visible) {
+    rain.material.opacity = 0.34 * wx.rain;
+    for (let i = 0; i < RN; i++) {
+      const d = drops[i];
+      d.y -= 28 * dt;
+      d.x -= (4 + speed * 0.5) * dt;
+      if (d.y < 0) {
+        d.y += 35;
+        d.x = rand(-45, 45);
+        d.z = rand(-45, 45);
+      }
+      if (d.x < -45) d.x += 90;
+      const X = camera.position.x + d.x,
+        Z = camera.position.z + d.z;
+      rainPos.set([X, d.y, Z, X + (0.14 + speed * 0.018), d.y + 1.1, Z], i * 6);
     }
-    rainGeo.attributes.position.needsUpdate=true;
+    rainGeo.attributes.position.needsUpdate = true;
   }
 
   /* gulls by day: bursts of wingbeats between long glides */
-  gulls.forEach((b,i)=>{
-    b.g.visible=dayness>.45&&wx.rain<.2&&wx.sea<1.6&&i<(wx.fog>.005?2:6);
-    b.a+=dt*b.s;
-    const w=T*7+b.seed*5, beat=smooth(-.1,.5,Math.sin(T*.5+b.seed*2));
-    b.g.position.set(Math.cos(b.a)*b.r-6,b.h+Math.sin(T*.4+b.seed)*2-Math.sin(w)*.07*beat,Math.sin(b.a)*b.r);
-    b.g.rotation.set(.26+Math.sin(T*.3+b.seed)*.08,-b.a-Math.PI/2,Math.cos(T*.4+b.seed)*.08);
-    const inner=lerp(.14,Math.sin(w)*.6+.06,beat), outer=lerp(-.22,Math.sin(w-1.15)*.5-.08,beat);
-    b.wings.forEach(v=>{v.inner.rotation.x=-v.s*inner;v.outer.rotation.x=-v.s*outer;});
+  gulls.forEach((b, i) => {
+    b.g.visible = dayness > 0.45 && wx.rain < 0.2 && wx.sea < 1.6 && i < (wx.fog > 0.005 ? 2 : 6);
+    b.a += dt * b.s;
+    const w = T * 7 + b.seed * 5,
+      beat = smooth(-0.1, 0.5, Math.sin(T * 0.5 + b.seed * 2));
+    b.g.position.set(
+      Math.cos(b.a) * b.r - 6,
+      b.h + Math.sin(T * 0.4 + b.seed) * 2 - Math.sin(w) * 0.07 * beat,
+      Math.sin(b.a) * b.r,
+    );
+    b.g.rotation.set(
+      0.26 + Math.sin(T * 0.3 + b.seed) * 0.08,
+      -b.a - Math.PI / 2,
+      Math.cos(T * 0.4 + b.seed) * 0.08,
+    );
+    const inner = lerp(0.14, Math.sin(w) * 0.6 + 0.06, beat),
+      outer = lerp(-0.22, Math.sin(w - 1.15) * 0.5 - 0.08, beat);
+    b.wings.forEach((v) => {
+      v.inner.rotation.x = -v.s * inner;
+      v.outer.rotation.x = -v.s * outer;
+    });
   });
-  perched.g.visible=dayness>.45&&calm&&speed<9.5;
-  perched.body.rotation.y=Math.sin(T*.4)*.14;
+  perched.g.visible = dayness > 0.45 && calm && speed < 9.5;
+  perched.body.rotation.y = Math.sin(T * 0.4) * 0.14;
 
   /* a pod of dolphins now and then */
-  nextPod-=dt;
-  if(nextPod<0){
-    nextPod=rand(45,100);
-    if(wx.sea<1.5&&sub.d<17.5){
-      const side=Math.random()<.5?-1:1, z=side*rand(10,19), x=rand(8,22);
-      pod.forEach((d,i)=>{d.t=-i*.7-.01;d.x=x-i*4;d.z=z+side*i*2.2;});
-      log("Dolphins off the "+(side<0?"port":"starboard")+" bow.");
+  nextPod -= dt;
+  if (nextPod < 0) {
+    nextPod = rand(45, 100);
+    if (wx.sea < 1.5 && sub.d < 17.5) {
+      const side = Math.random() < 0.5 ? -1 : 1,
+        z = side * rand(10, 19),
+        x = rand(8, 22);
+      pod.forEach((d, i) => {
+        d.t = -i * 0.7 - 0.01;
+        d.x = x - i * 4;
+        d.z = z + side * i * 2.2;
+      });
+      log("Dolphins off the " + (side < 0 ? "port" : "starboard") + " bow.");
     }
   }
-  pod.forEach(d=>{
-    if(d.t===-1)return;
-    const was=d.t;d.t+=dt;
-    const cycle=3.4, air=1.35, u=d.t<0?-1:(d.t%cycle)/air;
-    if(d.t>cycle*4){d.t=-1;d.g.visible=false;return;}
-    d.g.visible=u>=0&&u<=1;
-    if(d.g.visible){
-      const rise=2.5, run=4.4, arc=Math.sin(u*Math.PI), x=d.x+(u-.5)*run+Math.sin(d.t*.4)*2;
-      d.g.position.set(x,waveHeight(x,d.z)-.8+arc*rise,d.z);
-      d.g.rotation.z=Math.atan2(Math.cos(u*Math.PI)*Math.PI*rise,run)*.78;
-      flex(d,arc*1.3-.25,Math.sin(d.t*11)*.13);
+  pod.forEach((d) => {
+    if (d.t === -1) return;
+    const was = d.t;
+    d.t += dt;
+    const cycle = 3.4,
+      air = 1.35,
+      u = d.t < 0 ? -1 : (d.t % cycle) / air;
+    if (d.t > cycle * 4) {
+      d.t = -1;
+      d.g.visible = false;
+      return;
     }
-    const phase=t=>t<0?-1:(t%cycle);
-    const a=phase(was), b=phase(d.t);
-    if(b>=0&&((a<0||b<a)||(a<air&&b>=air))){
-      tmpP.set(d.x+(b<a||a<0?-2.2:2.2),waveHeight(d.x,d.z),d.z);
-      for(let i=0;i<60;i++)droplets.emit(tmpP,tmpV.set(rand(-1.8,1.8),rand(1,4.5),rand(-1.8,1.8)),rand(.4,1));
-      for(let i=0;i<5;i++)sheets.emit(tmpP,tmpV.set(rand(-.8,.8),rand(1,2.8),rand(-.8,.8)),rand(.35,.7),.6);
+    d.g.visible = u >= 0 && u <= 1;
+    if (d.g.visible) {
+      const rise = 2.5,
+        run = 4.4,
+        arc = Math.sin(u * Math.PI),
+        x = d.x + (u - 0.5) * run + Math.sin(d.t * 0.4) * 2;
+      d.g.position.set(x, waveHeight(x, d.z) - 0.8 + arc * rise, d.z);
+      d.g.rotation.z = Math.atan2(Math.cos(u * Math.PI) * Math.PI * rise, run) * 0.78;
+      flex(d, arc * 1.3 - 0.25, Math.sin(d.t * 11) * 0.13);
+    }
+    const phase = (t) => (t < 0 ? -1 : t % cycle);
+    const a = phase(was),
+      b = phase(d.t);
+    if (b >= 0 && (a < 0 || b < a || (a < air && b >= air))) {
+      tmpP.set(d.x + (b < a || a < 0 ? -2.2 : 2.2), waveHeight(d.x, d.z), d.z);
+      for (let i = 0; i < 60; i++)
+        droplets.emit(tmpP, tmpV.set(rand(-1.8, 1.8), rand(1, 4.5), rand(-1.8, 1.8)), rand(0.4, 1));
+      for (let i = 0; i < 5; i++)
+        sheets.emit(tmpP, tmpV.set(rand(-0.8, 0.8), rand(1, 2.8), rand(-0.8, 0.8)), rand(0.35, 0.7), 0.6);
     }
   });
-  if(sub.d>11&&sub.d<17&&speed>1&&Math.random()<dt*speed*9){            /* spray at the foot of the masts */
-    tmpP.set(sub.snort>.5&&Math.random()<.6?1.9:3.7,0,sub.snort>.5?.95:0);tmpP.y=waveHeight(tmpP.x,tmpP.z)+.1;
-    droplets.emit(tmpP,tmpV.set(-speed*.1,rand(.4,1+speed*.15),rand(-1,1)),rand(.3,.8),.6);
+  if (sub.d > 11 && sub.d < 17 && speed > 1 && Math.random() < dt * speed * 9) {
+    /* spray at the foot of the masts */
+    tmpP.set(sub.snort > 0.5 && Math.random() < 0.6 ? 1.9 : 3.7, 0, sub.snort > 0.5 ? 0.95 : 0);
+    tmpP.y = waveHeight(tmpP.x, tmpP.z) + 0.1;
+    droplets.emit(
+      tmpP,
+      tmpV.set(-speed * 0.1, rand(0.4, 1 + speed * 0.15), rand(-1, 1)),
+      rand(0.3, 0.8),
+      0.6,
+    );
   }
-  droplets.step(dt,-speed*.514);sheets.step(dt,-speed*.514);mist.step(dt,-speed*.514);
+  droplets.step(dt, -speed * 0.514);
+  sheets.step(dt, -speed * 0.514);
+  mist.step(dt, -speed * 0.514);
 
-  nextRemark-=dt;
-  if(nextRemark<0){
-    log(remark());nextRemark=rand(120,240);
+  nextRemark -= dt;
+  if (nextRemark < 0) {
+    log(remark());
+    nextRemark = rand(120, 240);
   }
 
   updateCamera(dt);
-  sea3.step(dt,camUnder,-speed*.514);
-  [droplets,sheets,mist].forEach(w=>{w.mesh.visible=!camUnder;});smoke.pts.visible=!camUnder;
-  if(camUnder){
-    rain.visible=false;gulls.forEach(b=>{b.g.visible=false;});
-    waterTint(scene.fog.color,camera.position.y,.5);scene.fog.density=.018;
+  sea3.step(dt, camUnder, -speed * 0.514);
+  [droplets, sheets, mist].forEach((w) => {
+    w.mesh.visible = !camUnder;
+  });
+  smoke.pts.visible = !camUnder;
+  if (camUnder) {
+    rain.visible = false;
+    gulls.forEach((b) => {
+      b.g.visible = false;
+    });
+    waterTint(scene.fog.color, camera.position.y, 0.5);
+    scene.fog.density = 0.018;
   }
-  const wantLift=(innerWidth<760&&!document.body.classList.contains("idle"))?$("dock").offsetHeight*.45:0;
-  if(Math.abs(wantLift-lift)>.5||sized){
-    lift+=(wantLift-lift)*(sized?1:1-Math.exp(-dt*3));sized=false;
-    camera.setViewOffset(innerWidth,innerHeight,0,lift,innerWidth,innerHeight);
+  const wantLift =
+    innerWidth < 760 && !document.body.classList.contains("idle") ? $("dock").offsetHeight * 0.45 : 0;
+  if (Math.abs(wantLift - lift) > 0.5 || sized) {
+    lift += (wantLift - lift) * (sized ? 1 : 1 - Math.exp(-dt * 3));
+    sized = false;
+    camera.setViewOffset(innerWidth, innerHeight, 0, lift, innerWidth, innerHeight);
   }
   updateSound();
-  readAge+=dt;
-  if(readAge>.25){
-    readAge=0;
-    heading=(course+Math.sin(T*.05)*2+360)%360;
-    $("rTime").textContent=clock(state.hour);
-    $("rHead").textContent=Math.round(heading)+"\u00b0";
-    $("rSpeed").textContent=speed.toFixed(1)+" kn";
-    $("rSea").textContent=wx.sea<.45?"Smooth":wx.sea<.95?"Slight":wx.sea<1.6?"Moderate":"Rough";
-    if(document.activeElement!==$("hour"))$("hour").value=state.hour;
+  readAge += dt;
+  if (readAge > 0.25) {
+    readAge = 0;
+    heading = (course + Math.sin(T * 0.05) * 2 + 360) % 360;
+    $("rTime").textContent = clock(state.hour);
+    $("rHead").textContent = Math.round(heading) + "\u00b0";
+    $("rSpeed").textContent = speed.toFixed(1) + " kn";
+    $("rSea").textContent =
+      wx.sea < 0.45 ? "Smooth" : wx.sea < 0.95 ? "Slight" : wx.sea < 1.6 ? "Moderate" : "Rough";
+    if (document.activeElement !== $("hour")) $("hour").value = state.hour;
     showPlant();
   }
   cine.render();
-  raf=requestAnimationFrame(frame);
+  raf = requestAnimationFrame(frame);
 }
-if(state.view!=="Drift"){cam.shot=state.view;}
-addEventListener("pagehide",save);
-setInterval(save,5000);
-stepWaves();stepSea(0);updateSky();
-log(state.dive==="Surface"?"Surfaced. Hatch open, fresh air below.":"Submerged and quiet.");showPlant();
-if(state.weather==="Live")goLive();else showMet();
+if (state.view !== "Drift") {
+  cam.shot = state.view;
+}
+addEventListener("pagehide", save);
+setInterval(save, 5000);
+stepWaves();
+stepSea(0);
+updateSky();
+log(state.dive === "Surface" ? "Surfaced. Hatch open, fresh air below." : "Submerged and quiet.");
+showPlant();
+if (state.weather === "Live") goLive();
+else showMet();
 wake();
 
 /* ---------- rest while the window is out of focus or hidden: no drawing, waves or sound ----------
    A page inside a frame has no focus until it is first clicked, so it only counts once focus has been seen. */
-let hadFocus=document.hasFocus();
-function checkFocus(){
-  const f=document.hasFocus();if(f)hadFocus=true;
-  setPaused(document.hidden||(hadFocus&&!f));
+let hadFocus = document.hasFocus();
+function checkFocus() {
+  const f = document.hasFocus();
+  if (f) hadFocus = true;
+  setPaused(document.hidden || (hadFocus && !f));
 }
-function setPaused(v){
-  if(v===paused)return;
-  paused=v;$("paused").hidden=!v;
-  if(v){cancelAnimationFrame(raf);if(snd.ctx)snd.ctx.suspend();save();return;}
-  last=performance.now();
-  if(snd.ctx&&(snd.on||snd.music))snd.ctx.resume();
-  raf=requestAnimationFrame(frame);
+function setPaused(v) {
+  if (v === paused) return;
+  paused = v;
+  $("paused").hidden = !v;
+  if (v) {
+    cancelAnimationFrame(raf);
+    if (snd.ctx) snd.ctx.suspend();
+    save();
+    return;
+  }
+  last = performance.now();
+  if (snd.ctx && (snd.on || snd.music)) snd.ctx.resume();
+  raf = requestAnimationFrame(frame);
   refreshLive();
 }
-document.addEventListener("visibilitychange",checkFocus);
-addEventListener("blur",()=>setTimeout(checkFocus,0));addEventListener("focus",checkFocus);
-setInterval(checkFocus,1000);                  /* in case the browser sends no event */
-raf=requestAnimationFrame(frame);
+document.addEventListener("visibilitychange", checkFocus);
+addEventListener("blur", () => setTimeout(checkFocus, 0));
+addEventListener("focus", checkFocus);
+setInterval(checkFocus, 1000); /* in case the browser sends no event */
+raf = requestAnimationFrame(frame);

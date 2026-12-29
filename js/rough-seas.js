@@ -1,106 +1,207 @@
 "use strict";
 /* ---------- rough weather: speed lost to the sea, and the captain's judgement ---------- */
-const RACE_FROM=.012, RACE_FULL=.026;
-const EASE=.7;                                                  /* revolutions kept when the captain eases */
-const heavy=sea=>smooth(.95,2.1,sea);                           /* 0 in a slight sea, 1 in a heavy swell */
-function captainEases(sea,from){return state.captain!==false&&heavy(sea)>from&&(state.speed==="Half"||state.speed==="Full");}
-function orderSpeed(){
-  const kn=sub.knots(state.speed,rough.eased?EASE:1);
-  return inCompany()&&sub.d<8?Math.min(kn,4):kn;        /* slow and steady while keeping station */
+const RACE_FROM = 0.012,
+  RACE_FULL = 0.026;
+const EASE = 0.7; /* revolutions kept when the captain eases */
+const heavy = (sea) => smooth(0.95, 2.1, sea); /* 0 in a slight sea, 1 in a heavy swell */
+function captainEases(sea, from) {
+  return state.captain !== false && heavy(sea) > from && (state.speed === "Half" || state.speed === "Full");
 }
-function stepRough(dt){
-  const h=heavy(wx.sea), up=sub.d<8&&sub.below<.05;
-  const felt=Math.exp(-Math.max(0,sub.d-DRAFT)/12);             /* the sea lets go of her as she goes down */
-  const ease=sub.d<8&&captainEases(wx.sea,rough.eased?.45:.6);
-  if(ease!==rough.eased){
-    rough.eased=ease;
-    if(ease)log("Captain eases the engines to spare the boat and the watch. It is calmer below.");
-    else if(h<=.45)log("The sea is going down. Back to the ordered revolutions.");
+function orderSpeed() {
+  const kn = sub.knots(state.speed, rough.eased ? EASE : 1);
+  return inCompany() && sub.d < 8 ? Math.min(kn, 4) : kn; /* slow and steady while keeping station */
+}
+function stepRough(dt) {
+  const h = heavy(wx.sea),
+    up = sub.d < 8 && sub.below < 0.05;
+  const felt = Math.exp(-Math.max(0, sub.d - DRAFT) / 12); /* the sea lets go of her as she goes down */
+  const ease = sub.d < 8 && captainEases(wx.sea, rough.eased ? 0.45 : 0.6);
+  if (ease !== rough.eased) {
+    rough.eased = ease;
+    if (ease) log("Captain eases the engines to spare the boat and the watch. It is calmer below.");
+    else if (h <= 0.45) log("The sea is going down. Back to the ordered revolutions.");
   }
   /* a crest met head on checks her way for a moment */
-  const meets=smooth(46,32,breaker.x)*smooth(12,26,breaker.x)*smooth(1.6,3.2,breaker.amp);
-  rough.loss=felt*(.2*h+.1*meets);
+  const meets = smooth(46, 32, breaker.x) * smooth(12, 26, breaker.x) * smooth(1.6, 3.2, breaker.amp);
+  rough.loss = felt * (0.2 * h + 0.1 * meets);
   /* stern high with the bow buried: the screws draw air and race */
-  const lifted=up?smooth(RACE_FROM,RACE_FULL,-ride.p[1])*h:0;
-  rough.race+=(lifted-rough.race)*(1-Math.exp(-dt/.35));
-  if(rough.race>.5&&T-rough.lastRace>60){rough.lastRace=T;log("Stern up, screws racing.");}
-  if(rough.race>.25){
-    tmpP.set(-33,0,rand(-2.5,2.5)).applyMatrix4(boat.matrixWorld);tmpP.y=waveHeight(tmpP.x,tmpP.z)+.1;
-    if(Math.random()<rough.race*dt*30)mist.emit(tmpP,tmpV.set(-rand(.5,3),rand(1,3.5),rand(-1.5,1.5)),rand(.6,1.4));
+  const lifted = up ? smooth(RACE_FROM, RACE_FULL, -ride.p[1]) * h : 0;
+  rough.race += (lifted - rough.race) * (1 - Math.exp(-dt / 0.35));
+  if (rough.race > 0.5 && T - rough.lastRace > 60) {
+    rough.lastRace = T;
+    log("Stern up, screws racing.");
+  }
+  if (rough.race > 0.25) {
+    tmpP.set(-33, 0, rand(-2.5, 2.5)).applyMatrix4(boat.matrixWorld);
+    tmpP.y = waveHeight(tmpP.x, tmpP.z) + 0.1;
+    if (Math.random() < rough.race * dt * 30)
+      mist.emit(tmpP, tmpV.set(-rand(0.5, 3), rand(1, 3.5), rand(-1.5, 1.5)), rand(0.6, 1.4));
   }
   /* the watch duck behind the coaming as a big one comes aboard, and the hatch is shut against it */
-  const over=up?smooth(30,14,breaker.x)*smooth(-18,-4,breaker.x)*smooth(1.6,2.8,breaker.amp):0;
-  rough.brace+=(over-rough.brace)*(1-Math.exp(-dt/.25));
-  if(up&&state.captain!==false&&breaker.amp>3.9&&breaker.x<34&&breaker.x>20&&T-rough.lastShut>90){
-    rough.lastShut=T;rough.shut=5;log("Sea coming over the bridge. Hatch shut until it passes.");
+  const over = up
+    ? smooth(30, 14, breaker.x) * smooth(-18, -4, breaker.x) * smooth(1.6, 2.8, breaker.amp)
+    : 0;
+  rough.brace += (over - rough.brace) * (1 - Math.exp(-dt / 0.25));
+  if (
+    up &&
+    state.captain !== false &&
+    breaker.amp > 3.9 &&
+    breaker.x < 34 &&
+    breaker.x > 20 &&
+    T - rough.lastShut > 90
+  ) {
+    rough.lastShut = T;
+    rough.shut = 5;
+    log("Sea coming over the bridge. Hatch shut until it passes.");
   }
-  rough.shut=Math.max(0,rough.shut-dt);
-  rough.lid+=((rough.shut>0&&up?1:0)-rough.lid)*(1-Math.exp(-dt/.3));
+  rough.shut = Math.max(0, rough.shut - dt);
+  rough.lid += ((rough.shut > 0 && up ? 1 : 0) - rough.lid) * (1 - Math.exp(-dt / 0.3));
 }
 
-group("dives",["Surface","Periscope depth","Set depth"],"dive",()=>diveOrdered());
-function order(n){$("dive-"+n.replace(/\s/g,"-")).click();}
-let lastDive=state.dive;
-function diveOrdered(){
-  if(state.dive==="Surface"&&sub.short()){
-    log("Not enough compressed air to surface. Go to periscope depth and raise the snorkel.");
-    order(lastDive==="Surface"?"Periscope depth":lastDive);return;}
-  if(state.dive!=="Periscope depth")cam.peek=false;
-  if(state.dive!=="Surface"&&sub.batt<.05&&sub.d<8){log("Not enough battery to dive. Let the diesels charge first.");order("Surface");return;}
-  /* diving uses no compressed air, so asking for enough to surface before she goes down means she can always come up */
-  if(state.dive!=="Surface"&&lastDive==="Surface"&&sub.tanks<1&&sub.air<BLOW_NEED){
-    log("Not enough compressed air to dive. Let the compressors charge to "+BLOW_NEED*100+"% first.");order("Surface");return;}
-  if(state.dive!=="Surface"&&(sub.co2>=3||sub.o2<=17)&&sub.d<8){log("Air the boat out first. A few minutes with the hatch open will do.");order("Surface");return;}
-  if(state.dive!=="Periscope depth")state.snort=false;
-  if(state.dive==="Set depth"&&sub.d>9)log("New depth, "+state.depth+" metres.");
-  if(state.dive==="Periscope depth"&&sub.d>18)log("Periscope depth.");
-  if(state.dive==="Surface"&&sub.d>9)log("Stand by to surface.");
-  lastDive=state.dive;save();showPlant();
+group("dives", ["Surface", "Periscope depth", "Set depth"], "dive", () => diveOrdered());
+function order(n) {
+  $("dive-" + n.replace(/\s/g, "-")).click();
 }
-$("depth").value=state.depth;
-$("depth").oninput=e=>{state.depth=+e.target.value;$("depthOut").textContent=state.depth+" m";if(state.dive!=="Set depth")order("Set depth");save();};
-$("bSnort").onclick=()=>{state.snort=!state.snort;save();if(state.snort&&sub.snort<1)log("Raise the snorkel.");showPlant();};
-const storesLeft=()=>Math.floor(Math.min(sub.lime,sub.oxy)*100+.001);
-const span=h=>h>=48?Math.round(h/24)+" days":h>=1.75?Math.round(h)+" h":h>=1/30?Math.round(h*60)+" min":"under 2 min";
-function showPlant(){
-  const pct=sub.batt*100, atPD=state.dive==="Periscope depth"&&sub.tanks>=1&&Math.abs(sub.d-PERISCOPE)<1.6;
-  $("rDepth").textContent=sub.d<7.2?"Surface":Math.round(sub.d)+" m";
-  $("rBatt").textContent=(pct<10?pct.toFixed(1):Math.round(pct))+"%";
-  $("rBatt").style.color=sub.batt<.2?"#ff9b7a":"";
-  $("depthOut").textContent=state.depth+" m";
-  $("rO2").textContent=sub.o2.toFixed(1)+"%";$("rO2").style.color=sub.o2<18?"#ff9b7a":"";
-  $("rCO2").textContent=sub.co2.toFixed(sub.co2<.1?2:1)+"%";$("rCO2").style.color=sub.co2>=2?"#ff9b7a":"";
-  $("rAir").textContent=Math.floor(sub.air*100+.001)+"%";$("rAir").style.color=sub.air<BLOW_NEED?"#ff9b7a":"";
-  const stuck=sub.short(), up2=$("dive-Surface");
-  up2.setAttribute("aria-disabled",stuck);up2.title=stuck?"Needs "+BLOW_NEED*100+"% compressed air: snorkel at periscope depth":"";
-  const low=state.dive==="Surface"&&sub.tanks<1&&sub.air<BLOW_NEED;
-  ["dive-Periscope-depth","dive-Set-depth"].forEach(id=>{const b=$(id);b.setAttribute("aria-disabled",low);
-    b.title=low?"Needs "+BLOW_NEED*100+"% compressed air":"";});
-  $("bSnort").disabled=!atPD&&!state.snort;$("bSnort").setAttribute("aria-pressed",!!state.snort);
-  const up=chargeAt(sub.batt,revs,sub.engine), use=drainAt(revs);
-  let t;
-  if(sub.engine==="electric"){
-    const left=sub.batt/use;
-    t="On batteries, "+(revs<.3?"motors stopped":revs<6.2?"creeping motors":"main motors")+": using "+(use*100).toFixed(use<.02?1:0)+"% an hour, "+span(left)+" left"+(speed>.3?", about "+Math.round(left*speed)+" miles":"")+".";
-  }else if(sub.valve)t="Snorkel valve shut by a wave. Diesels breathing the boat's own air.";
-  else{
-    let h=0;if(up){h=sub.batt<.8?(.8-sub.batt)*4.2+1.55:4.2*Math.log(Math.max(1,(1-(sub.batt-.8)*3.75)/.27))/3.75;}
-    t=(sub.engine==="snorkel"?"Diesels on the snorkel: ":"Diesels: ")+(sub.batt>.995?"batteries full.":up?"charging, full in about "+span(h)+".":"all power to the screws, no charging at this speed.");
+let lastDive = state.dive;
+function diveOrdered() {
+  if (state.dive === "Surface" && sub.short()) {
+    log("Not enough compressed air to surface. Go to periscope depth and raise the snorkel.");
+    order(lastDive === "Surface" ? "Periscope depth" : lastDive);
+    return;
   }
-  if(sub.air<1&&sub.airing)t+=" Compressors charging the air flasks.";
-  else if(sub.short())t+=" Too little compressed air to surface: snorkel to recharge.";
-  if(rough.eased)t="Captain has eased the engines for the sea. "+t;
-  else if(sub.d<8&&rough.loss>.04)t="Rough sea is costing about "+Math.round(rough.loss*100)+"% of her speed. "+t;
-  if(sub.d>100)t+=" Seabed "+Math.round(-sub.d-sea3.floorUnder())+" m under the keel.";
-  const airing=sub.airing;
-  if(airing&&(sub.co2>.3||sub.o2<20.5))t+=" Airing the boat.";
-  else if(!airing&&(sub.lime<=0||sub.oxy<=0))t+=" Air stores spent, so it is going stale. The supply boat brings more.";
-  if(storesLeft()<100&&storesLeft()>0)t+=" Air stores "+storesLeft()+"%.";
-  if(state.meet)t=meetText()+" "+t;
-  if(sub.fuel<=0)t="Bunkers empty. "+t;
-  const oil=sub.fuel*100;
-  $("rFuel").textContent=(oil<10?oil.toFixed(1):oil<100?Math.floor(oil):100)+"%";$("rFuel").style.color=oil<15?"#ff9b7a":"";
+  if (state.dive !== "Periscope depth") cam.peek = false;
+  if (state.dive !== "Surface" && sub.batt < 0.05 && sub.d < 8) {
+    log("Not enough battery to dive. Let the diesels charge first.");
+    order("Surface");
+    return;
+  }
+  /* diving uses no compressed air, so asking for enough to surface before she goes down means she can always come up */
+  if (state.dive !== "Surface" && lastDive === "Surface" && sub.tanks < 1 && sub.air < BLOW_NEED) {
+    log("Not enough compressed air to dive. Let the compressors charge to " + BLOW_NEED * 100 + "% first.");
+    order("Surface");
+    return;
+  }
+  if (state.dive !== "Surface" && (sub.co2 >= 3 || sub.o2 <= 17) && sub.d < 8) {
+    log("Air the boat out first. A few minutes with the hatch open will do.");
+    order("Surface");
+    return;
+  }
+  if (state.dive !== "Periscope depth") state.snort = false;
+  if (state.dive === "Set depth" && sub.d > 9) log("New depth, " + state.depth + " metres.");
+  if (state.dive === "Periscope depth" && sub.d > 18) log("Periscope depth.");
+  if (state.dive === "Surface" && sub.d > 9) log("Stand by to surface.");
+  lastDive = state.dive;
+  save();
+  showPlant();
+}
+$("depth").value = state.depth;
+$("depth").oninput = (e) => {
+  state.depth = +e.target.value;
+  $("depthOut").textContent = state.depth + " m";
+  if (state.dive !== "Set depth") order("Set depth");
+  save();
+};
+$("bSnort").onclick = () => {
+  state.snort = !state.snort;
+  save();
+  if (state.snort && sub.snort < 1) log("Raise the snorkel.");
+  showPlant();
+};
+const storesLeft = () => Math.floor(Math.min(sub.lime, sub.oxy) * 100 + 0.001);
+const span = (h) =>
+  h >= 48
+    ? Math.round(h / 24) + " days"
+    : h >= 1.75
+      ? Math.round(h) + " h"
+      : h >= 1 / 30
+        ? Math.round(h * 60) + " min"
+        : "under 2 min";
+function showPlant() {
+  const pct = sub.batt * 100,
+    atPD = state.dive === "Periscope depth" && sub.tanks >= 1 && Math.abs(sub.d - PERISCOPE) < 1.6;
+  $("rDepth").textContent = sub.d < 7.2 ? "Surface" : Math.round(sub.d) + " m";
+  $("rBatt").textContent = (pct < 10 ? pct.toFixed(1) : Math.round(pct)) + "%";
+  $("rBatt").style.color = sub.batt < 0.2 ? "#ff9b7a" : "";
+  $("depthOut").textContent = state.depth + " m";
+  $("rO2").textContent = sub.o2.toFixed(1) + "%";
+  $("rO2").style.color = sub.o2 < 18 ? "#ff9b7a" : "";
+  $("rCO2").textContent = sub.co2.toFixed(sub.co2 < 0.1 ? 2 : 1) + "%";
+  $("rCO2").style.color = sub.co2 >= 2 ? "#ff9b7a" : "";
+  $("rAir").textContent = Math.floor(sub.air * 100 + 0.001) + "%";
+  $("rAir").style.color = sub.air < BLOW_NEED ? "#ff9b7a" : "";
+  const stuck = sub.short(),
+    up2 = $("dive-Surface");
+  up2.setAttribute("aria-disabled", stuck);
+  up2.title = stuck ? "Needs " + BLOW_NEED * 100 + "% compressed air: snorkel at periscope depth" : "";
+  const low = state.dive === "Surface" && sub.tanks < 1 && sub.air < BLOW_NEED;
+  ["dive-Periscope-depth", "dive-Set-depth"].forEach((id) => {
+    const b = $(id);
+    b.setAttribute("aria-disabled", low);
+    b.title = low ? "Needs " + BLOW_NEED * 100 + "% compressed air" : "";
+  });
+  $("bSnort").disabled = !atPD && !state.snort;
+  $("bSnort").setAttribute("aria-pressed", !!state.snort);
+  const up = chargeAt(sub.batt, revs, sub.engine),
+    use = drainAt(revs);
+  let t;
+  if (sub.engine === "electric") {
+    const left = sub.batt / use;
+    t =
+      "On batteries, " +
+      (revs < 0.3 ? "motors stopped" : revs < 6.2 ? "creeping motors" : "main motors") +
+      ": using " +
+      (use * 100).toFixed(use < 0.02 ? 1 : 0) +
+      "% an hour, " +
+      span(left) +
+      " left" +
+      (speed > 0.3 ? ", about " + Math.round(left * speed) + " miles" : "") +
+      ".";
+  } else if (sub.valve) t = "Snorkel valve shut by a wave. Diesels breathing the boat's own air.";
+  else {
+    let h = 0;
+    if (up) {
+      h =
+        sub.batt < 0.8
+          ? (0.8 - sub.batt) * 4.2 + 1.55
+          : (4.2 * Math.log(Math.max(1, (1 - (sub.batt - 0.8) * 3.75) / 0.27))) / 3.75;
+    }
+    t =
+      (sub.engine === "snorkel" ? "Diesels on the snorkel: " : "Diesels: ") +
+      (sub.batt > 0.995
+        ? "batteries full."
+        : up
+          ? "charging, full in about " + span(h) + "."
+          : "all power to the screws, no charging at this speed.");
+  }
+  if (sub.air < 1 && sub.airing) t += " Compressors charging the air flasks.";
+  else if (sub.short()) t += " Too little compressed air to surface: snorkel to recharge.";
+  if (rough.eased) t = "Captain has eased the engines for the sea. " + t;
+  else if (sub.d < 8 && rough.loss > 0.04)
+    t = "Rough sea is costing about " + Math.round(rough.loss * 100) + "% of her speed. " + t;
+  if (sub.d > 100) t += " Seabed " + Math.round(-sub.d - sea3.floorUnder()) + " m under the keel.";
+  const airing = sub.airing;
+  if (airing && (sub.co2 > 0.3 || sub.o2 < 20.5)) t += " Airing the boat.";
+  else if (!airing && (sub.lime <= 0 || sub.oxy <= 0))
+    t += " Air stores spent, so it is going stale. The supply boat brings more.";
+  if (storesLeft() < 100 && storesLeft() > 0) t += " Air stores " + storesLeft() + "%.";
+  if (state.meet) t = meetText() + " " + t;
+  if (sub.fuel <= 0) t = "Bunkers empty. " + t;
+  const oil = sub.fuel * 100;
+  $("rFuel").textContent = (oil < 10 ? oil.toFixed(1) : oil < 100 ? Math.floor(oil) : 100) + "%";
+  $("rFuel").style.color = oil < 15 ? "#ff9b7a" : "";
   showMeet();
-  $("plant").textContent=(sub.phase==="surfaced"||sub.phase==="submerged"?"":sub.phase[0].toUpperCase()+sub.phase.slice(1)+". ")+t;
-  $("where").textContent="Petrel, a Type XXI, "+(sub.d<7.2?"on the surface":sub.snort===1?"breathing through a pipe":sub.d<17.5&&sub.tanks>=1?"at periscope depth":"under the sea")+", nowhere in a hurry";
+  $("plant").textContent =
+    (sub.phase === "surfaced" || sub.phase === "submerged"
+      ? ""
+      : sub.phase[0].toUpperCase() + sub.phase.slice(1) + ". ") + t;
+  $("where").textContent =
+    "Petrel, a Type XXI, " +
+    (sub.d < 7.2
+      ? "on the surface"
+      : sub.snort === 1
+        ? "breathing through a pipe"
+        : sub.d < 17.5 && sub.tanks >= 1
+          ? "at periscope depth"
+          : "under the sea") +
+    ", nowhere in a hurry";
 }

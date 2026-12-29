@@ -1,103 +1,196 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en-GB">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Still Watch</title>
-<meta name="description" content="A submarine to leave sailing: calm seas, a changing sky, and nowhere in a hurry.">
-<meta name="application-name" content="Still Watch">
-<meta name="theme-color" content="#0b141b">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Still Watch">
-<meta property="og:description" content="A submarine to leave sailing: calm seas, a changing sky, and nowhere in a hurry.">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="claude:search" content="A calm sailing scene to leave running: a 3D model of a Type XXI submarine cruising, diving, snorkelling and running under the sea through a changing day and weather, with a crew on watch, dolphins, gulls and synthesised sea sounds. Choose the camera, time, sea and speed, or let it drift. An ambient ocean and submarine screensaver.">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
-</head>
-<body>
-<canvas id="sea" aria-label="A submarine sailing on the open sea"></canvas>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Still Watch</title>
+    <meta
+      name="description"
+      content="A submarine to leave sailing: calm seas, a changing sky, and nowhere in a hurry."
+    />
+    <meta name="application-name" content="Still Watch" />
+    <meta name="theme-color" content="#0b141b" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Still Watch" />
+    <meta
+      property="og:description"
+      content="A submarine to leave sailing: calm seas, a changing sky, and nowhere in a hurry."
+    />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <meta
+      name="claude:search"
+      content="A calm sailing scene to leave running: a 3D model of a Type XXI submarine cruising, diving, snorkelling and running under the sea through a changing day and weather, with a crew on watch, dolphins, gulls and synthesised sea sounds. Choose the camera, time, sea and speed, or let it drift. An ambient ocean and submarine screensaver."
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <canvas id="sea" aria-label="A submarine sailing on the open sea"></canvas>
 
-<div id="paused" hidden>Paused. Click to resume.</div>
-<aside id="book" hidden aria-label="Ship's log history"><div><h2>Ship's log</h2><button id="bShut">Close</button></div><ol id="entries"></ol></aside>
-<div id="scope" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div id="paused" hidden>Paused. Click to resume.</div>
+    <aside id="book" hidden aria-label="Ship's log history">
+      <div>
+        <h2>Ship's log</h2>
+        <button id="bShut">Close</button>
+      </div>
+      <ol id="entries"></ol>
+    </aside>
+    <div id="scope" aria-hidden="true"><i></i><i></i><i></i></div>
 
-<header class="hud" id="head">
-  <div id="brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgNjQgNjQiPjx0aXRsZT5TdGlsbCBXYXRjaDwvdGl0bGU+PGNsaXBQYXRoIGlkPSJ0aWxlIj48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIvPjwvY2xpcFBhdGg+PGcgY2xpcC1wYXRoPSJ1cmwoI3RpbGUpIj48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIGZpbGw9IiMwYjE0MWIiLz48Y2lyY2xlIGN4PSIzMiIgY3k9IjM1IiByPSIyMiIgZmlsbD0iI2Q5YTg1YiIvPjxyZWN0IHk9IjQxIiB3aWR0aD0iNjQiIGhlaWdodD0iMjMiIGZpbGw9IiMxMjM2NDYiLz48cGF0aCBmaWxsPSIjMGIxNDFiIiBkPSJNOCA0MSBDMTMgMzkgMTcgMzYgMjIgMzIgTDIzIDI4IEg0MCBDNDUgMjggNDcgMzEgNDcuNSAzNCBMNDguNSA0MSBaIi8+PHBhdGggZmlsbD0iIzBiMTQxYiIgZD0iTTM0IDEwIGgzLjQgdjE5IGgtMy40IHogTTI3LjYgMTcgaDMuNCB2MTIgaC0zLjQgeiIvPjxwYXRoIGZpbGw9IiMwYjE0MWIiIGQ9Ik0zIDQwLjUgSDYxIEw1NSA0NSBIMTAgWiIvPjxwYXRoIHN0cm9rZT0iI2Q5YTg1YiIgc3Ryb2tlLXdpZHRoPSIyLjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgZmlsbD0ibm9uZSIgZD0iTTE5IDUwLjUgSDQ1Ii8+PHBhdGggc3Ryb2tlPSIjZDlhODViIiBzdHJva2Utd2lkdGg9IjIuOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBmaWxsPSJub25lIiBvcGFjaXR5PSIuNTUiIGQ9Ik0yNiA1NyBIMzgiLz48L2c+PC9zdmc+" alt="" width="46" height="46">
-    <h1>Still <b>Watch</b><small id="where">Petrel, a Type XXI, on the surface, nowhere in a hurry</small></h1></div>
-  <div id="readout">
-    <div><span>Ship time</span><b id="rTime">17:30</b></div>
-    <div><span>Heading</span><b id="rHead">247&deg;</b></div>
-    <div><span>Speed</span><b id="rSpeed">8.0 kn</b></div>
-    <div><span>Sea</span><b id="rSea">Slight</b></div>
-    <div><span>Keel depth</span><b id="rDepth">Surface</b></div>
-    <div><span>Fuel</span><b id="rFuel">100%</b></div>
-    <div><span>Battery</span><b id="rBatt">100%</b></div>
-    <div><span>Oxygen</span><b id="rO2">20.9%</b></div>
-    <div><span>CO₂</span><b id="rCO2">0.04%</b></div>
-    <div><span>Comp. air</span><b id="rAir">100%</b></div>
-  </div>
-</header>
+    <header class="hud" id="head">
+      <div id="brand">
+        <img
+          src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgNjQgNjQiPjx0aXRsZT5TdGlsbCBXYXRjaDwvdGl0bGU+PGNsaXBQYXRoIGlkPSJ0aWxlIj48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIvPjwvY2xpcFBhdGg+PGcgY2xpcC1wYXRoPSJ1cmwoI3RpbGUpIj48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIGZpbGw9IiMwYjE0MWIiLz48Y2lyY2xlIGN4PSIzMiIgY3k9IjM1IiByPSIyMiIgZmlsbD0iI2Q5YTg1YiIvPjxyZWN0IHk9IjQxIiB3aWR0aD0iNjQiIGhlaWdodD0iMjMiIGZpbGw9IiMxMjM2NDYiLz48cGF0aCBmaWxsPSIjMGIxNDFiIiBkPSJNOCA0MSBDMTMgMzkgMTcgMzYgMjIgMzIgTDIzIDI4IEg0MCBDNDUgMjggNDcgMzEgNDcuNSAzNCBMNDguNSA0MSBaIi8+PHBhdGggZmlsbD0iIzBiMTQxYiIgZD0iTTM0IDEwIGgzLjQgdjE5IGgtMy40IHogTTI3LjYgMTcgaDMuNCB2MTIgaC0zLjQgeiIvPjxwYXRoIGZpbGw9IiMwYjE0MWIiIGQ9Ik0zIDQwLjUgSDYxIEw1NSA0NSBIMTAgWiIvPjxwYXRoIHN0cm9rZT0iI2Q5YTg1YiIgc3Ryb2tlLXdpZHRoPSIyLjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgZmlsbD0ibm9uZSIgZD0iTTE5IDUwLjUgSDQ1Ii8+PHBhdGggc3Ryb2tlPSIjZDlhODViIiBzdHJva2Utd2lkdGg9IjIuOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBmaWxsPSJub25lIiBvcGFjaXR5PSIuNTUiIGQ9Ik0yNiA1NyBIMzgiLz48L2c+PC9zdmc+"
+          alt=""
+          width="46"
+          height="46"
+        />
+        <h1>
+          Still <b>Watch</b><small id="where">Petrel, a Type XXI, on the surface, nowhere in a hurry</small>
+        </h1>
+      </div>
+      <div id="readout">
+        <div><span>Ship time</span><b id="rTime">17:30</b></div>
+        <div><span>Heading</span><b id="rHead">247&deg;</b></div>
+        <div><span>Speed</span><b id="rSpeed">8.0 kn</b></div>
+        <div><span>Sea</span><b id="rSea">Slight</b></div>
+        <div><span>Keel depth</span><b id="rDepth">Surface</b></div>
+        <div><span>Fuel</span><b id="rFuel">100%</b></div>
+        <div><span>Battery</span><b id="rBatt">100%</b></div>
+        <div><span>Oxygen</span><b id="rO2">20.9%</b></div>
+        <div><span>CO₂</span><b id="rCO2">0.04%</b></div>
+        <div><span>Comp. air</span><b id="rAir">100%</b></div>
+      </div>
+    </header>
 
-<ol class="hud" id="log" aria-live="polite"></ol>
+    <ol class="hud" id="log" aria-live="polite"></ol>
 
-<div class="hud" id="dock">
-  <fieldset><legend>View</legend><div class="seg" id="views"></div></fieldset>
-  <fieldset><legend>Diving</legend><div class="seg"><div class="seg" id="dives"></div>
-    <div id="depthBox"><input id="depth" type="range" min="20" max="135" step="1" value="60" aria-label="Depth to the keel in metres"><output id="depthOut" for="depth">60 m</output></div>
-    <button id="bSnort" aria-pressed="false" disabled title="Only at periscope depth">Snorkel</button>
-    <button id="bCow" title="Signal a supply boat for fuel and air stores: surfaced or at periscope depth">Call the Milk Cow</button></div></fieldset>
-  <fieldset><legend>Weather</legend><div class="seg" id="weathers"></div></fieldset>
-  <fieldset><legend>Engine order</legend><div class="seg"><div class="seg" id="speeds"></div>
-    <button id="bCaptain" aria-pressed="true" title="Let the captain ease the engines and shut the hatch in heavy seas">Captain's judgement</button></div></fieldset>
-  <fieldset><legend>Passing of time</legend><div class="seg" id="rates"></div></fieldset>
-  <div><label class="cap" for="hour">Time of day</label><input id="hour" type="range" min="0" max="24" step="0.05" value="17.5"></div>
-  <fieldset><legend>Listen and watch</legend><div class="seg">
-    <button id="bSound" aria-pressed="false">Sea sounds</button>
-    <button id="bMusic" aria-pressed="false">Music</button>
-    <button id="bFull">Full screen</button>
-    <button id="bCine" aria-pressed="true">Cinematic graphics</button>
-    <button id="bHide">Hide panel (H)</button>
-    <button id="bLog" aria-expanded="false">Ship's log</button>
-    <button id="bExport" title="Save battery, air, fuel, settings and log to a file">Export save</button>
-    <button id="bImport" title="Load a save file, replacing what is here">Import save</button>
-    <input id="saveFile" type="file" accept=".json,application/json" hidden>
-  </div></fieldset>
-  <div id="ask" hidden role="alertdialog" aria-labelledby="askText"><span id="askText"></span>
-    <button id="bReplace">Replace</button><button id="bKeep">Keep mine</button></div>
-  <p id="plant" role="status"></p>
-  <div id="met" hidden>
-    <span id="metText" role="status"></span>
-    <form id="metForm"><input id="metPlace" type="text" placeholder="Town or city" aria-label="Town or city" autocomplete="off" maxlength="80"><button type="submit">Use this place</button><button type="button" id="metHere">Use my location</button></form>
-    <span id="metNote">Live weather sends your position, rounded to about 11 km, to <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, which supplies the data.</span>
-  </div>
-</div>
+    <div class="hud" id="dock">
+      <fieldset>
+        <legend>View</legend>
+        <div class="seg" id="views"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Diving</legend>
+        <div class="seg">
+          <div class="seg" id="dives"></div>
+          <div id="depthBox">
+            <input
+              id="depth"
+              type="range"
+              min="20"
+              max="135"
+              step="1"
+              value="60"
+              aria-label="Depth to the keel in metres"
+            /><output id="depthOut" for="depth">60 m</output>
+          </div>
+          <button id="bSnort" aria-pressed="false" disabled title="Only at periscope depth">Snorkel</button>
+          <button
+            id="bCow"
+            title="Signal a supply boat for fuel and air stores: surfaced or at periscope depth"
+          >
+            Call the Milk Cow
+          </button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Weather</legend>
+        <div class="seg" id="weathers"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Engine order</legend>
+        <div class="seg">
+          <div class="seg" id="speeds"></div>
+          <button
+            id="bCaptain"
+            aria-pressed="true"
+            title="Let the captain ease the engines and shut the hatch in heavy seas"
+          >
+            Captain's judgement
+          </button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Passing of time</legend>
+        <div class="seg" id="rates"></div>
+      </fieldset>
+      <div>
+        <label class="cap" for="hour">Time of day</label
+        ><input id="hour" type="range" min="0" max="24" step="0.05" value="17.5" />
+      </div>
+      <fieldset>
+        <legend>Listen and watch</legend>
+        <div class="seg">
+          <button id="bSound" aria-pressed="false">Sea sounds</button>
+          <button id="bMusic" aria-pressed="false">Music</button>
+          <button id="bFull">Full screen</button>
+          <button id="bCine" aria-pressed="true">Cinematic graphics</button>
+          <button id="bHide">Hide panel (H)</button>
+          <button id="bLog" aria-expanded="false">Ship's log</button>
+          <button id="bExport" title="Save battery, air, fuel, settings and log to a file">
+            Export save
+          </button>
+          <button id="bImport" title="Load a save file, replacing what is here">Import save</button>
+          <input id="saveFile" type="file" accept=".json,application/json" hidden />
+        </div>
+      </fieldset>
+      <div id="ask" hidden role="alertdialog" aria-labelledby="askText">
+        <span id="askText"></span> <button id="bReplace">Replace</button><button id="bKeep">Keep mine</button>
+      </div>
+      <p id="plant" role="status"></p>
+      <div id="met" hidden>
+        <span id="metText" role="status"></span>
+        <form id="metForm">
+          <input
+            id="metPlace"
+            type="text"
+            placeholder="Town or city"
+            aria-label="Town or city"
+            autocomplete="off"
+            maxlength="80"
+          /><button type="submit">Use this place</button
+          ><button type="button" id="metHere">Use my location</button>
+        </form>
+        <span id="metNote"
+          >Live weather sends your position, rounded to about 11 km, to
+          <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, which supplies the
+          data.</span
+        >
+      </div>
+    </div>
 
-<div id="fail">This scene needs WebGL and the 3D library, and one of them did not load. Reload the page, or try another browser.</div>
+    <div id="fail">
+      This scene needs WebGL and the 3D library, and one of them did not load. Reload the page, or try another
+      browser.
+    </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/settings.js"></script>
-<script src="js/dive-model.js"></script>
-<script src="js/saved-state.js"></script>
-<script src="js/sea.js"></script>
-<script src="js/sky-ocean.js"></script>
-<script src="js/submarine.js"></script>
-<script src="js/crew.js"></script>
-<script src="js/spray.js"></script>
-<script src="js/wildlife.js"></script>
-<script src="js/ships-log.js"></script>
-<script src="js/camera.js"></script>
-<script src="js/sound.js"></script>
-<script src="js/controls.js"></script>
-<script src="js/weather.js"></script>
-<script src="js/save-file.js"></script>
-<script src="js/underwater.js"></script>
-<script src="js/diving.js"></script>
-<script src="js/rough-seas.js"></script>
-<script src="js/supply-boat.js"></script>
-<script src="js/graphics.js"></script>
-<script src="js/main.js"></script>
-</body>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="js/settings.js"></script>
+    <script src="js/dive-model.js"></script>
+    <script src="js/saved-state.js"></script>
+    <script src="js/sea.js"></script>
+    <script src="js/sky-ocean.js"></script>
+    <script src="js/submarine.js"></script>
+    <script src="js/crew.js"></script>
+    <script src="js/spray.js"></script>
+    <script src="js/wildlife.js"></script>
+    <script src="js/ships-log.js"></script>
+    <script src="js/camera.js"></script>
+    <script src="js/sound.js"></script>
+    <script src="js/controls.js"></script>
+    <script src="js/weather.js"></script>
+    <script src="js/save-file.js"></script>
+    <script src="js/underwater.js"></script>
+    <script src="js/diving.js"></script>
+    <script src="js/rough-seas.js"></script>
+    <script src="js/supply-boat.js"></script>
+    <script src="js/graphics.js"></script>
+    <script src="js/main.js"></script>
+  </body>
 </html>

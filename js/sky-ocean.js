@@ -1,39 +1,80 @@
 "use strict";
 /* ---------- ripple texture: tileable slopes and foam noise ---------- */
-function rippleTexture(){
-  const N=256, hs=new Float32Array(N*N), comps=[];
-  for(let i=0;i<48;i++){
-    const a=rand(0,TAU), f=rand(3,28);
-    comps.push([Math.round(Math.cos(a)*f),Math.round(Math.sin(a)*f),rand(0,TAU),1/Math.pow(f,1.25)]);
+function rippleTexture() {
+  const N = 256,
+    hs = new Float32Array(N * N),
+    comps = [];
+  for (let i = 0; i < 48; i++) {
+    const a = rand(0, TAU),
+      f = rand(3, 28);
+    comps.push([
+      Math.round(Math.cos(a) * f),
+      Math.round(Math.sin(a) * f),
+      rand(0, TAU),
+      1 / Math.pow(f, 1.25),
+    ]);
   }
-  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-    let v=0; for(const c of comps)v+=c[3]*Math.sin(TAU*(c[0]*x+c[1]*y)/N+c[2]);
-    hs[y*N+x]=v;
-  }
-  const d=new Uint8Array(N*N*4);
-  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-    const i=(y*N+x)*4, h=hs[y*N+x];
-    d[i]  =clamp(128+(hs[y*N+(x+1)%N]-h)*900,0,255);
-    d[i+1]=clamp(128+(hs[((y+1)%N)*N+x]-h)*900,0,255);
-    d[i+2]=clamp(128+h*260,0,255); d[i+3]=255;
-  }
-  const t=new THREE.DataTexture(d,N,N,THREE.RGBAFormat);
-  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.magFilter=THREE.LinearFilter;
-  t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=8; t.needsUpdate=true;
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      let v = 0;
+      for (const c of comps) v += c[3] * Math.sin((TAU * (c[0] * x + c[1] * y)) / N + c[2]);
+      hs[y * N + x] = v;
+    }
+  const d = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const i = (y * N + x) * 4,
+        h = hs[y * N + x];
+      d[i] = clamp(128 + (hs[y * N + ((x + 1) % N)] - h) * 900, 0, 255);
+      d[i + 1] = clamp(128 + (hs[((y + 1) % N) * N + x] - h) * 900, 0, 255);
+      d[i + 2] = clamp(128 + h * 260, 0, 255);
+      d[i + 3] = 255;
+    }
+  const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
   return t;
 }
-const ripples=rippleTexture();
+const ripples = rippleTexture();
 
 /* ---------- shared sky ---------- */
-const U={
-  uZenith:{value:C(0)},uHorizon:{value:C(0)},uSunCol:{value:C(0)},uCloudCol:{value:C(0)},
-  uSunDir:{value:V3(0,1,0)},uMoonDir:{value:V3(0,-1,0)},uNight:{value:0},uCloud:{value:.4},uOver:{value:0},
-  uFog:{value:.0006},uTime:{value:0},uSea:{value:1},uDist:{value:0},uRun:{value:0},uSpeed:{value:0},uRain:{value:0},
-  uWaves:{value:waveUniform},uRip:{value:ripples},uDay:{value:1},
-  uUnder:{value:0},uLight:{value:1},uEye:{value:1},uMurk:{value:.016},uTop:{value:1},uMast:{value:0},uSink:{value:0},
-  uHDR:{value:1},uMirror:{value:null},uMirrorMat:{value:new THREE.Matrix4()},uMirrorOn:{value:0}
+const U = {
+  uZenith: { value: C(0) },
+  uHorizon: { value: C(0) },
+  uSunCol: { value: C(0) },
+  uCloudCol: { value: C(0) },
+  uSunDir: { value: V3(0, 1, 0) },
+  uMoonDir: { value: V3(0, -1, 0) },
+  uNight: { value: 0 },
+  uCloud: { value: 0.4 },
+  uOver: { value: 0 },
+  uFog: { value: 0.0006 },
+  uTime: { value: 0 },
+  uSea: { value: 1 },
+  uDist: { value: 0 },
+  uRun: { value: 0 },
+  uSpeed: { value: 0 },
+  uRain: { value: 0 },
+  uWaves: { value: waveUniform },
+  uRip: { value: ripples },
+  uDay: { value: 1 },
+  uUnder: { value: 0 },
+  uLight: { value: 1 },
+  uEye: { value: 1 },
+  uMurk: { value: 0.016 },
+  uTop: { value: 1 },
+  uMast: { value: 0 },
+  uSink: { value: 0 },
+  uHDR: { value: 1 },
+  uMirror: { value: null },
+  uMirrorMat: { value: new THREE.Matrix4() },
+  uMirrorOn: { value: 0 },
 };
-const SKY_GLSL=`
+const SKY_GLSL = `
 uniform vec3 uZenith,uHorizon,uSunCol,uCloudCol,uSunDir,uMoonDir;
 uniform float uNight,uCloud,uOver,uTime,uFog,uHDR,uUnder,uLight,uEye,uMurk;
 uniform sampler2D uRip;
@@ -72,14 +113,20 @@ vec3 sky(vec3 d){
   return col;
 }`;
 
-const scene=new THREE.Scene();
-scene.fog=new THREE.FogExp2(0x88a0ad,.0006);
-const camera=new THREE.PerspectiveCamera(52,1,.3,6000);
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x88a0ad, 0.0006);
+const camera = new THREE.PerspectiveCamera(52, 1, 0.3, 6000);
 
-const dome=new THREE.Mesh(new THREE.SphereGeometry(4000,48,24),new THREE.ShaderMaterial({
-  uniforms:U, side:THREE.BackSide, depthWrite:false,
-  vertexShader:`varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:SKY_GLSL+`
+const dome = new THREE.Mesh(
+  new THREE.SphereGeometry(4000, 48, 24),
+  new THREE.ShaderMaterial({
+    uniforms: U,
+    side: THREE.BackSide,
+    depthWrite: false,
+    vertexShader: `varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:
+      SKY_GLSL +
+      `
   varying vec3 vDir;
   float hash(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
   void main(){
@@ -92,14 +139,22 @@ const dome=new THREE.Mesh(new THREE.SphereGeometry(4000,48,24),new THREE.ShaderM
     col+=st*tw*uNight*(1.-uOver)*(1.-clouds(d))*smoothstep(.02,.2,d.y)*.8;
     col=mix(col,uHorizon,clamp(uFog*90.-.1,0.,1.)*(1.-smoothstep(0.,.5,d.y)));
     gl_FragColor=vec4(col,1.);
-  }`
-}));
-dome.frustumCulled=false; scene.add(dome);
+  }`,
+  }),
+);
+dome.frustumCulled = false;
+scene.add(dome);
 
 /* ---------- ocean ---------- */
-Object.assign(U,{uDispA:{value:texDisp},uNrmA:{value:texNrmA},uNrmB:{value:texNrmB},uFoam:{value:texFoam},uBreak:{value:new THREE.Vector3(999,0,0)}});
+Object.assign(U, {
+  uDispA: { value: texDisp },
+  uNrmA: { value: texNrmA },
+  uNrmB: { value: texNrmB },
+  uFoam: { value: texFoam },
+  uBreak: { value: new THREE.Vector3(999, 0, 0) },
+});
 /* shared by both ocean shaders: hull outline and the waves the boat makes */
-const WAKE_GLSL=`
+const WAKE_GLSL = `
 uniform vec4 uWaves[3];
 uniform float uSea,uDist,uSpeed,uTop,uMast;
 uniform vec3 uBreak;
@@ -128,19 +183,26 @@ float wakeH(vec2 p){
   h+=1.25*u*u*exp(-sq((d-.9)/.9))*exp(-sq((p.x-32.5)/4.5));
   return h;
 }`;
-function oceanGeometry(n,half){
-  const g=new THREE.PlaneGeometry(2,2,n,n), p=g.attributes.position;
-  for(let i=0;i<p.count;i++){
-    const u=p.getX(i), v=p.getY(i);
-    const f=t=>Math.sign(t)*(Math.abs(t)*.055+Math.pow(Math.abs(t),3.3)*.945)*half;
-    p.setXYZ(i,f(u),0,-f(v));
+function oceanGeometry(n, half) {
+  const g = new THREE.PlaneGeometry(2, 2, n, n),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i),
+      v = p.getY(i);
+    const f = (t) => Math.sign(t) * (Math.abs(t) * 0.055 + Math.pow(Math.abs(t), 3.3) * 0.945) * half;
+    p.setXYZ(i, f(u), 0, -f(v));
   }
   return g;
 }
-const fine=Math.min(screen.width,screen.height)>700;
-const ocean=new THREE.Mesh(oceanGeometry(fine?380:240,3600),new THREE.ShaderMaterial({
-  uniforms:U, side:THREE.DoubleSide,
-  vertexShader:WAKE_GLSL+`
+const fine = Math.min(screen.width, screen.height) > 700;
+const ocean = new THREE.Mesh(
+  oceanGeometry(fine ? 380 : 240, 3600),
+  new THREE.ShaderMaterial({
+    uniforms: U,
+    side: THREE.DoubleSide,
+    vertexShader:
+      WAKE_GLSL +
+      `
   uniform sampler2D uDispA;
   varying vec3 vPos;varying vec2 vBase;
   void main(){
@@ -155,7 +217,10 @@ const ocean=new THREE.Mesh(oceanGeometry(fine?380:240,3600),new THREE.ShaderMate
     vPos=p;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }`,
-  fragmentShader:SKY_GLSL+WAKE_GLSL+`
+    fragmentShader:
+      SKY_GLSL +
+      WAKE_GLSL +
+      `
   uniform sampler2D uNrmA,uNrmB,uFoam,uMirror;
   uniform mat4 uMirrorMat;
   uniform float uRain,uDay,uMirrorOn;
@@ -283,6 +348,8 @@ const ocean=new THREE.Mesh(oceanGeometry(fine?380:240,3600),new THREE.ShaderMate
     vec3 farSky=sky(normalize(vec3(-V.x,.002,-V.z)));
     col=mix(col,mix(farSky,uHorizon,clamp(uFog*90.-.1,0.,1.)),f);
     gl_FragColor=vec4(col,1.);
-  }`
-}));
-ocean.frustumCulled=false; scene.add(ocean);
+  }`,
+  }),
+);
+ocean.frustumCulled = false;
+scene.add(ocean);
