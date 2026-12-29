@@ -1,0 +1,25 @@
+"use strict";
+const $=id=>document.getElementById(id);
+const canvas=$("sea");
+let renderer;
+try{ renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"}); }
+catch(e){ $("fail").style.display="grid"; throw e; }
+
+const TAU=Math.PI*2, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
+const rand=(a,b)=>a+Math.random()*(b-a);
+/* The shaders' clock starts over every LOOP seconds, to stay precise however long the app runs.
+   Nothing jumps: texture drifts are multiples of 1/LOOP, and beat() tunes each sine to whole cycles. */
+const LOOP=10000, beat=r=>(Math.round(r*LOOP/(Math.PI*2))*Math.PI*2/LOOP).toFixed(8);
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z), C=h=>new THREE.Color(h);
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- settings ---------- */
+const WEATHER={
+  Glassy:  {sea:.28,cloud:.22,over:0,  fog:.00045,rain:0,wind:.15},
+  Fair:    {sea:.75,cloud:.45,over:0,  fog:.0006, rain:0,wind:.4},
+  Overcast:{sea:1.0,cloud:.85,over:.8, fog:.0011, rain:0,wind:.55},
+  Rain:    {sea:1.15,cloud:.95,over:1, fog:.0024, rain:1,wind:.65},
+  Fog:     {sea:.4, cloud:.6, over:.7, fog:.0105, rain:0,wind:.2},
+  "Heavy swell":{sea:2.1,cloud:.9,over:.85,fog:.0014,rain:.25,wind:1}
+};

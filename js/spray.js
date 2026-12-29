@@ -1,0 +1,280 @@
+"use strict";
+/* ---------- spray, smoke, rain ---------- */
+function particles(n,color,size){
+  const g=new THREE.BufferGeometry(), pos=new Float32Array(n*3).fill(-999);
+  g.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  const m=new THREE.PointsMaterial({map:soft,color,size,transparent:true,opacity:.6,depthWrite:false});
+  const pts=new THREE.Points(g,m);pts.frustumCulled=false;scene.add(pts);
+  const list=Array.from({length:n},()=>({life:0,v:V3(0,0,0),p:V3(0,-999,0)}));
+  let next=0;
+  return {m,pts,
+    emit(p,v,life){const q=list[next=(next+1)%n];q.p.copy(p);q.v.copy(v);q.life=life;},
+    step(dt,grav,flow){
+      for(let i=0;i<n;i++){
+        const q=list[i];
+        if(q.life>0){q.life-=dt;q.v.y-=grav*dt;if(flow!==undefined)q.v.x+=(flow-q.v.x)*dt*.9;q.p.addScaledVector(q.v,dt);}else q.p.y=-999;
+        pos[i*3]=q.p.x;pos[i*3+1]=q.p.y;pos[i*3+2]=q.p.z;
+      }
+      g.attributes.position.needsUpdate=true;
+    }};
+}
+const smoke=particles(90,0x9aa4a8,2.4);
+smoke.m.opacity=.16;
+
+/* ---------- flying water ---------- */
+/* four shapes, drawn once: a scatter of drops, a ragged sheet, a puff of mist, a single drop */
+const waterAtlas=(function(){
+  const C2=256, N=512, a=new Float32Array(N*N);
+  const vnoise=G=>{const g=Array.from({length:G*G},Math.random);
+    return (x,y)=>{const u=x*G, v=y*G, i=Math.floor(u), j=Math.floor(v), s=smooth(0,1,u-i), t=smooth(0,1,v-j);
+      const at=(p,q)=>g[((q%G+G)%G)*G+((p%G+G)%G)];return lerp(lerp(at(i,j),at(i+1,j),s),lerp(at(i,j+1),at(i+1,j+1),s),t);};};
+  const n1=vnoise(5), n2=vnoise(11), n3=vnoise(23), n4=vnoise(47);
+  const fbm=(x,y)=>n1(x,y)*.45+n2(x,y)*.27+n3(x,y)*.18+n4(x,y)*.1;
+  const put=(ox,oy,x,y,val)=>{if(x<0||y<0||x>=C2||y>=C2)return;const i=(oy+y)*N+ox+x;a[i]=Math.max(a[i],val);};
+  function dot(ox,oy,cx,cy,rx,ry,ang,val){
+    const c=Math.cos(ang), sn=Math.sin(ang), R=Math.ceil(Math.max(rx,ry))+1;
+    for(let y=-R;y<=R;y++)for(let x=-R;x<=R;x++){
+      const d=Math.hypot((x*c+y*sn)/rx,(-x*sn+y*c)/ry);
+      if(d<1)put(ox,oy,Math.round(cx+x),Math.round(cy+y),val*smooth(1,.45,d));
+    }
+  }
+  for(let k=0;k<230;k++){                      /* 0: scattered drops, thrown outward */
+    const ang=rand(0,TAU), r=Math.pow(Math.random(),.7)*104, big=Math.pow(Math.random(),3);
+    dot(0,0,128+Math.cos(ang)*r,128+Math.sin(ang)*r,(1.5+big*7)*(1+r/90),1.4+big*4,ang,rand(.55,1));
+  }
+  for(let y=0;y<C2;y++)for(let x=0;x<C2;x++){  /* 1: a torn sheet with holes and threads */
+    const u=x/C2, v=y/C2, dx=u-.5, dy=v-.5, edge=(n2(u+.3,v+.7)-.5)*.22;
+    const fall=smooth(.47,.1,Math.hypot(dx,dy*.85)+edge);
+    const threads=1-Math.abs(n3(u*1.6,v*.55)*2-1);
+    const body=clamp((fbm(u,v)-.36)*3.1,0,1)*.85+smooth(.72,.97,threads)*.55;
+    put(C2,0,x,y,clamp(body*fall*1.15,0,1));
+    const mist=smooth(.48,0,Math.hypot(dx,dy))*(.35+.95*fbm(u+.2,v+.4));
+    put(0,C2,x,y,clamp(mist*mist*1.5,0,1));
+  }
+  for(let k=0;k<420;k++){                      /* fine drops fringing the sheet */
+    const ang=rand(0,TAU), r=rand(40,112);
+    dot(C2,0,128+Math.cos(ang)*r,128+Math.sin(ang)*r,rand(1,3.4),rand(1,2.6),ang,rand(.35,.95));
+  }
+  dot(C2,C2,128,128,62,100,0,.85);dot(C2,C2,118,146,30,52,0,1);
+  const d=new Uint8ClampedArray(N*N*4);
+  for(let i=0;i<N*N;i++){d[i*4]=d[i*4+1]=d[i*4+2]=a[i]*255;d[i*4+3]=255;}
+  return dataTex(d,N);
+})();
+
+/* camera-facing quads that stretch along their flight, break up with age and thin near the sea */
+function water(n,o){
+  const g=new THREE.InstancedBufferGeometry();
+  g.setAttribute("position",new THREE.Float32BufferAttribute([-.5,-.5,0, .5,-.5,0, .5,.5,0, -.5,.5,0],3));
+  g.setIndex([0,1,2,0,2,3]);
+  const attr=(name,size)=>{const b=new THREE.InstancedBufferAttribute(new Float32Array(n*size),size);b.setUsage(THREE.DynamicDrawUsage);g.setAttribute(name,b);return b;};
+  const aPos=attr("iPos",3), aVel=attr("iVel",3), aData=attr("iData",4);
+  const mat=new THREE.ShaderMaterial({
+    uniforms:Object.assign({},U,{uAtlas:{value:waterAtlas},uAlpha:{value:o.alpha},uStreak:{value:o.streak},uGrow:{value:o.grow},uTear:{value:o.tear}}),
+    transparent:true,depthWrite:false,
+    vertexShader:`
+    attribute vec3 iPos,iVel;attribute vec4 iData;       /* age 0..1, size, seed, sea height below */
+    uniform float uStreak,uGrow,uTear;
+    varying vec2 vUv,vLocal;varying vec3 vRay;varying float vAge,vThin,vAbove,vDist,vShade;
+    void main(){
+      float age=iData.x, seed=iData.z;
+      vShade=.82+.36*fract(seed*13.7);
+      vec4 mv=viewMatrix*vec4(iPos,1.);
+      float depth=max(-mv.z,.1);
+      float size=iData.y*(1.+uGrow*age), least=depth*.0016;
+      float thin=min(1.,size/least);size=max(size,least);
+      vec2 vv=(viewMatrix*vec4(iVel,0.)).xy;float speed=length(vv);
+      vec2 dir;float stretch=0.;
+      if(uStreak>0.&&speed>.05){dir=vv/speed;stretch=min(speed*uStreak,size*7.);}
+      else{float a=seed*6.283+age*(seed-.5)*1.6;dir=vec2(cos(a),sin(a));}
+      vec2 side=vec2(dir.y,-dir.x);
+      vec2 off=side*position.x*size+dir*position.y*(size+stretch);
+      vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
+      vec3 up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+      vec3 world=iPos+right*off.x+up*off.y;
+      float cell=floor(uTear>=0.?uTear+step(.55,seed)*step(uTear,.5):3.);
+      vec2 flip=vec2(fract(seed*7.)>.5?1.:-1.,1.);
+      vUv=(vec2(mod(cell,2.),floor(cell/2.))+.5+position.xy*flip*.98)*.5;
+      vLocal=position.xy;vRay=world-cameraPosition;vAge=age;
+      vThin=thin*(size+stretch*.35)/(size+stretch)*smoothstep(1.2,7.,depth)*(uTear<0.?.35+.65*smoothstep(6.,24.,depth):1.);
+      vAbove=world.y-iData.w;vDist=depth;
+      gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+    }`,
+    fragmentShader:`
+    uniform sampler2D uAtlas;uniform float uAlpha,uDay,uOver,uFog,uNight;uniform vec3 uHorizon,uZenith,uSunCol,uSunDir;
+    varying vec2 vUv,vLocal;varying vec3 vRay;varying float vAge,vThin,vAbove,vDist,vShade;
+    void main(){
+      float t=texture2D(uAtlas,vUv).r;
+      float tear=.08+vAge*vAge*.5;                                /* thin parts vanish first */
+      float a=smoothstep(tear,tear+.3,t)*(1.-smoothstep(.65,1.,vAge))*smoothstep(0.,.06,vAge+.02);
+      a*=uAlpha*vThin*smoothstep(-.35,.3,vAbove);
+      if(a<.012)discard;
+      vec3 ray=normalize(vRay);
+      float clear=1.-uOver*.8, up=smoothstep(-.06,.12,uSunDir.y);
+      vec3 sky=mix(uHorizon,uZenith,.3);
+      vec3 col=sky*.74+.04+.13*uDay;
+      col+=uSunCol*clear*up*(.2+.85*pow(max(dot(ray,uSunDir),0.),7.));   /* glows when the sun is behind it */
+      col*=vShade*(.66+.46*t+.16*vLocal.y);              /* broken light through the water */                              /* denser and brighter at the heart */
+      col=mix(col,uHorizon,1.-exp(-pow(vDist*uFog,1.6)));
+      gl_FragColor=vec4(min(col,vec3(.98)),a);
+    }`
+  });
+  const mesh=new THREE.Mesh(g,mat);mesh.frustumCulled=false;mesh.renderOrder=3;g.instanceCount=0;scene.add(mesh);
+  const flown=mesh;
+  const list=Array.from({length:n},()=>({age:9,life:1,size:1,seed:0,sea:-99,p:V3(0,0,0),v:V3(0,0,0)}));
+  let next=0, tick=0;
+  return {mesh:flown,
+    emit(p,v,life,scale){
+      const q=list[next=(next+1)%n];
+      q.p.copy(p);q.v.copy(v);q.age=0;q.life=life*(o.life||1);q.size=rand(o.size[0],o.size[1])*(scale||1);q.seed=Math.random();q.sea=-99;
+    },
+    step(dt,flow){
+      let k=0;tick++;
+      const slow=Math.exp(-o.drag*dt), deckTop=boat.position.y;
+      for(let i=0;i<n;i++){
+        const q=list[i];if(q.age>=1)continue;
+        q.age+=dt/q.life;if(q.age>=1)continue;
+        const v=q.v, p=q.p;
+        v.x=flow*.6+(v.x-flow*.6)*slow;v.z=wx.wind*o.drift+(v.z-wx.wind*o.drift)*slow;
+        v.y=v.y*slow-o.gravity*dt;
+        p.addScaledVector(v,dt);
+        if(q.sea<-90||(i+tick)%4===0)q.sea=p.y<9?waveHeight(p.x,p.z):-9;
+        /* falling water ends at the sea or on the casing */
+        if(v.y<0&&(p.y<q.sea-.2||(Math.abs(p.x)<36&&Math.abs(p.z)<deckHalf(p.x)&&p.y<deckTop+deckY(p.x)+p.x*boat.rotation.z-.05))){q.age=1;continue;}
+        aPos.array[k*3]=p.x;aPos.array[k*3+1]=p.y;aPos.array[k*3+2]=p.z;
+        aVel.array[k*3]=v.x-flow*.6;aVel.array[k*3+1]=v.y;aVel.array[k*3+2]=v.z;
+        aData.array[k*4]=q.age;aData.array[k*4+1]=q.size;aData.array[k*4+2]=q.seed;aData.array[k*4+3]=q.sea;
+        k++;
+      }
+      g.instanceCount=k;
+      aPos.needsUpdate=aVel.needsUpdate=aData.needsUpdate=true;
+    }
+  };
+}
+const droplets=water(9000,{size:[.1,.27],grow:.3,alpha:.95, streak:.055,tear:-1, drag:.3, gravity:9.8,drift:1});
+const sheets=water(2600,{size:[.8,1.9], grow:.8, alpha:.72, streak:.075, tear:0,  drag:.9, gravity:8,  drift:1.5});
+const mist  =water(1300,{size:[1.1,2.4],grow:1.1,alpha:.11, streak:0,   tear:2,  drag:2,  gravity:1.4,drift:5});
+
+/* green water on the casing: a sheet that floods, streams aft and pours off the edges */
+const deck=(function(){
+  const NX=104, F=[-1.3,-1,-.66,-.33,0,.33,.66,1,1.3], NZ=F.length, X0=-35, DX=71/(NX-1), n=NX*NZ;
+  const pos=new Float32Array(n*3), wet=new Float32Array(n*2), idx=[];
+  const depth=new Float32Array(n), froth=new Float32Array(n), prev=new Float32Array(n).fill(-1);
+  for(let i=0;i<NX;i++)for(let j=0;j<NZ;j++){
+    const x=X0+i*DX, f=F[j], k=(i*NZ+j)*3;
+    pos[k]=x;pos[k+2]=f*deckHalf(x)+(Math.abs(f)>1?Math.sign(f)*.12:0);
+  }
+  for(let i=0;i<NX-1;i++)for(let j=0;j<NZ-1;j++){const a=i*NZ+j,b=a+NZ;idx.push(a,a+1,b,a+1,b+1,b);}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.BufferAttribute(pos,3));
+  g.setAttribute("wet",new THREE.BufferAttribute(wet,2));
+  g.setIndex(idx);
+  const m=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,side:THREE.DoubleSide,
+    vertexShader:`attribute vec2 wet;varying vec2 vWet,vAt;varying float vDist;
+    void main(){vWet=wet;vAt=position.xz;vec4 mv=modelViewMatrix*vec4(position,1.);vDist=length(mv.xyz);gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`uniform sampler2D uFoam;uniform vec3 uHorizon,uZenith,uSunCol;uniform float uTime,uDay,uFog;
+    varying vec2 vWet,vAt;varying float vDist;
+    void main(){
+      vec4 a=texture2D(uFoam,(vAt+vec2(uTime*3.2,0.))/8.), b=texture2D(uFoam,(vAt.yx*1.7+vec2(0.,uTime*5.))/16.);
+      float pattern=a.r*.55+b.r*.25+b.b*.2;
+      float froth=smoothstep(1.-vWet.y,1.-vWet.y+.3,pattern)*smoothstep(.02,.2,vWet.y);
+      float body=smoothstep(.015,.35,vWet.x);
+      vec3 water=mix(uHorizon,uZenith,.6)*.35+vec3(.02,.12,.13)*uDay;
+      vec3 white=mix(uHorizon,uZenith,.35)*.62+uSunCol*.3*uDay+.05+.12*uDay;
+      vec3 col=mix(water+a.g*.08*uDay,min(white,vec3(.95))*(.75+.25*a.b),froth);
+      float alpha=max(body*(.45+.3*a.g),froth*.92);
+      if(alpha<.02)discard;
+      col=mix(col,uHorizon,1.-exp(-pow(vDist*uFog,1.6)));
+      gl_FragColor=vec4(col,alpha);
+    }`});
+  const sheet=new THREE.Mesh(g,m);sheet.frustumCulled=false;sheet.renderOrder=2;boat.add(sheet);
+
+  const w=V3(0,0,0), v=V3(0,0,0);
+  const toWorld=(x,y,z)=>w.set(x,y,z).applyMatrix4(boat.matrixWorld);
+  const jets=[], jv=V3(0,0,0), jp=V3(0,0,0);
+  function throwUp(count,strength,out,up,forward){
+    const tongues=Math.max(1,Math.round(count/13));
+    for(let k=0;k<tongues&&jets.length<260;k++){
+      const at=w.clone();at.x+=rand(-.9,.9);at.z+=rand(-.5,.5);
+      at.y=Math.max(at.y,waveHeight(at.x,at.z)+.15);          /* leaves from the top of the water */
+      const vel=V3(forward+rand(-2.6,1.6),rand(.35,1)*up*(.55+strength),out*rand(.2,1)+rand(-1.7,1.7));
+      const t=rand(.14,.34);
+      jets.push({at,vel,t,full:t,s:strength,d:0,h:Math.random()});
+    }
+  }
+  function pour(dt){
+    for(let k=jets.length-1;k>=0;k--){
+      const j=jets[k];j.t-=dt;
+      if(j.t<=0){jets[k]=jets[jets.length-1];jets.pop();continue;}
+      const push=.55+.45*j.t/j.full;                       /* the tail of a tongue is slower */
+      for(j.d+=dt*120;j.d>=1;j.d--){
+        const f=push*rand(.7,1.12);
+        jp.copy(j.at);jp.x+=rand(-.25,.25);jp.z+=rand(-.25,.25);jp.y+=rand(-.2,.3);
+        droplets.emit(jp,jv.set(j.vel.x*f+rand(-.8,.8),j.vel.y*f+rand(-.6,.6),j.vel.z*f+rand(-.8,.8)),rand(.8,2.1),.8+j.s*.5);
+      }
+      j.h+=dt*34;
+      while(j.h>=1){j.h--;
+        const f=push*rand(.55,.9);
+        sheets.emit(j.at,jv.copy(j.vel).multiplyScalar(f),rand(.7,1.5),1+j.s*.8);
+        if(Math.random()<.3)mist.emit(j.at,jv.copy(j.vel).multiplyScalar(f*.6),rand(1.1,2.4),.8+j.s*.5);
+      }
+    }
+  }
+  const faces=[[36.5,0,7],[9.1,-.7,12],[9.1,0,13],[9.1,.7,12],[5,-1.75,8],[5,1.75,8]].map(([x,z,up])=>({x,z,up,was:-1}));
+  let hardest=0;
+  return {sheet,
+    step(dt){
+      hardest=0;
+      const carry=Math.min(.9,(3.5+speed*.45)*dt/DX), pitch=boat.rotation.z;
+      for(let i=0;i<NX;i++)for(let j=0;j<NZ;j++){
+        const c=i*NZ+j, up=c+NZ, x=X0+i*DX, z=pos[c*3+2], edge=Math.abs(F[j])>=1, over1=Math.abs(F[j])>1;
+        const y=deckY(x)+.06, p=toWorld(x,y,z), over=waveHeight(p.x,p.z)-p.y;
+        /* carried aft from the cell ahead, faster when the bow is up */
+        const k=clamp(carry+pitch*dt*3,0,.95);
+        let d=depth[c], f=froth[c];
+        if(i<NX-1){d+=(depth[up]-d)*k;f+=(froth[up]-f)*k;}else{d*=1-k;f*=1-k;}
+        d*=Math.exp(-dt*(edge?1.5:.75));f*=Math.exp(-dt*.42);
+        if(over>0){d=Math.max(d,Math.min(over,1.1));f=Math.max(f,.5+Math.min(over,1)*.45);}
+        const rise=(over-prev[c])/Math.max(dt,.001);
+        if(edge&&!over1&&prev[c]<=0&&over>0&&rise>.9&&dt>0){
+          const s=clamp((rise-.9)/5,0,1);hardest=Math.max(hardest,s);
+          throwUp(6+Math.round(s*30),s,Math.sign(F[j])*3.8,8.5,-speed*.25);
+        }
+        if(edge&&!over1&&d>.1&&over<0&&Math.random()<dt*d*9){     /* pouring back off the side */
+          toWorld(x,y,z*1.08);
+          droplets.emit(w,v.set(-speed*.3,rand(-.4,.6),Math.sign(F[j])*rand(.6,1.8)),rand(.4,.9),1.2);
+          if(Math.random()<.08)sheets.emit(w,v,rand(.3,.6),.35);
+        }
+        prev[c]=over;depth[c]=d;froth[c]=f;
+        wet[c*2]=d;wet[c*2+1]=f;
+        pos[c*3+1]=deckY(x)+.07+(over1?-.62:Math.min(d,1)*.45*(1+.25*Math.sin(T*7+x*1.7+z*2.3)));
+      }
+      /* solid water meeting the stem or the front of the tower flies high */
+      faces.forEach(o=>{
+        const p=toWorld(o.x,deckY(o.x)+.35,o.z), over=waveHeight(p.x,p.z)-p.y;
+        const rise=(over-o.was)/Math.max(dt,.001);
+        if(over>0&&o.was<=0&&rise>.7&&dt>0){
+          const s=clamp((rise-.7)/4,.1,1);hardest=Math.max(hardest,s);
+          throwUp(70+Math.round(s*240),s,o.z*2.2,o.up*1.25,2.5);
+        }
+        o.was=over;
+      });
+      pour(dt);
+      g.attributes.position.needsUpdate=g.attributes.wet.needsUpdate=true;
+      return hardest;
+    }
+  };
+})();
+let lastBoom=0;
+function crash(strength){
+  const x=snd.ctx;if(!x||!snd.on||x.currentTime-lastBoom<.9)return;
+  lastBoom=x.currentTime;
+  const src=x.createBufferSource(), f=x.createBiquadFilter(), g=x.createGain(), t=x.currentTime;
+  src.buffer=snd.noise;f.type="lowpass";
+  f.frequency.setValueAtTime(900+strength*2600,t);f.frequency.exponentialRampToValueAtTime(220,t+1.8);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.35+strength*.55,t+.07);g.gain.exponentialRampToValueAtTime(.001,t+2.1);
+  src.connect(f);f.connect(g);g.connect(snd.fx);src.start(t,rand(0,1.5));src.stop(t+2.2);
+}
+const RN=1400, rainPos=new Float32Array(RN*6), drops=Array.from({length:RN},()=>V3(rand(-45,45),rand(0,35),rand(-45,45)));
+const rainGeo=new THREE.BufferGeometry();rainGeo.setAttribute("position",new THREE.BufferAttribute(rainPos,3));
+const rain=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xbcd0da,transparent:true,opacity:.3}));
+rain.frustumCulled=false;scene.add(rain);

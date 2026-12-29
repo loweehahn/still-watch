@@ -1,0 +1,113 @@
+"use strict";
+/* ---------- camera ---------- */
+let baseFov=52;
+const cam={yaw:0,pitch:.17,dist:74,lookYaw:0,lookPitch:-.09,blend:1,from:V3(0,0,0),fromT:V3(0,0,0),pos:V3(0,14,60),target:V3(0,4,0),shot:"Orbit",shotAge:0,under:false,fov:52,peek:false,sy:1.9,sp:-.04,sd:12,by:-1.2,bp:.98,bd:7.5};          /* sy, sp, sd: the look round the screws */
+const daylight={rise:6,set:18};
+function sunAngles(clockHour){
+  const len=(daylight.set-daylight.rise+24)%24||12, since=(clockHour-daylight.rise+24)%24;
+  const h=(since<len?6+12*since/len:18+12*(since-len)/(24-len))%24;   /* sunrise reads as 6, sunset as 18 */
+  return {e:Math.sin((h-6)/12*Math.PI)*.85, a:(h-12)/12*Math.PI*.7}}
+cam.yaw=sunAngles(state.hour).a+Math.PI+.55;
+function changeShot(name){
+  cam.shot=name;cam.shotAge=0;cam.blend=0;cam.from.copy(cam.pos);cam.fromT.copy(cam.target);
+  if(name==="Tower"||name==="Periscope"){cam.lookYaw=0;cam.lookPitch=-.09;}
+}
+const wantP=V3(0,0,0), wantT=V3(0,0,0);
+const scopeUp=()=>sub.d<17.5;
+function updateCamera(dt){
+  /* which side of the surface to watch from; crossing it takes a few seconds */
+  const peek=cam.peek&&cam.shot==="Orbit"&&sub.d<17.5;    /* the watcher has dragged up out of the water */
+  const below=cam.shot==="Screws"?true:peek?false:cam.shot==="Periscope"&&scopeUp()?false:cam.shot==="Orbit"||cam.shot==="Tower"||cam.shot==="Bridge"||cam.shot==="Periscope"?sub.d>(cam.under?10.4:11.5):sub.d>(cam.under?18:21);
+  if(below!==cam.under){cam.under=below;cam.blend=0;cam.from.copy(cam.pos);cam.fromT.copy(cam.target);}
+  if(state.view==="Drift"){
+    if(cam.shotAge>26){const o=["Orbit","Waterline","Gull"].filter(v=>v!==cam.shot);changeShot(o[Math.floor(rand(0,o.length))]);}
+    if(!reduced)cam.yaw+=dt*.025;
+  }
+  cam.shotAge+=dt;
+  const s=cam.shot==="Periscope"&&!scopeUp()?"Orbit":cam.shot;
+  let fov=baseFov;
+  if(s==="Periscope"){
+    wantP.set(3.95,YT+8.25,0).applyMatrix4(boat.matrixWorld);
+    const cp=Math.cos(cam.lookPitch*.5);fov=baseFov*.62;     /* the horizon is held level by the operator */
+    wantT.set(wantP.x+Math.cos(cam.lookYaw)*cp*50,wantP.y+Math.sin(cam.lookPitch*.5)*50,wantP.z+Math.sin(cam.lookYaw)*cp*50);
+  }else if(s==="Tower"){
+    wantP.set(4.3,7.15,-.55).applyMatrix4(boat.matrixWorld);
+    const cp=Math.cos(cam.lookPitch);
+    wantT.set(4.3+Math.cos(cam.lookYaw)*cp*20,7.15+Math.sin(cam.lookPitch)*20,-.55+Math.sin(cam.lookYaw)*cp*20).applyMatrix4(boat.matrixWorld);
+  }else if(s==="Bridge"){                                  /* looking down on the hatch */
+    const d=cam.bd*Math.max(1,Math.min(1.7,1.1/camera.aspect)), cp=Math.cos(cam.bp);
+    wantP.set(HATCH.x+Math.cos(cam.by)*cp*d,HATCH.y+.55+Math.sin(cam.bp)*d,Math.sin(cam.by)*cp*d).applyMatrix4(boat.matrixWorld);
+    wantT.set(HATCH.x,HATCH.y+.55,0).applyMatrix4(boat.matrixWorld);
+    const top=waveHeight(wantP.x,wantP.z);
+    wantP.y=below?Math.min(wantP.y,top-1):Math.max(wantP.y,top+1);
+  }else if(s==="Screws"){                                  /* under the stern, whatever the boat is doing */
+    const d=cam.sd*Math.max(1,Math.min(1.7,1.1/camera.aspect)), cp=Math.cos(cam.sp);
+    wantP.set(-34.5+Math.cos(cam.sy)*cp*d,-3.2+Math.sin(cam.sp)*d,Math.sin(cam.sy)*cp*d).applyMatrix4(boat.matrixWorld);
+    wantT.set(-35,-3.2,0).applyMatrix4(boat.matrixWorld);
+    wantP.y=Math.min(wantP.y,waveHeight(wantP.x,wantP.z)-1);
+  }else{
+    let d=cam.dist, p=cam.pitch, ty=4;
+    if(s==="Waterline"){d*=.7;p=sub.d>21?-.22:.012;ty=3.2;}
+    if(s==="Gull"){d*=1.7;p=.62;ty=0;}
+    if(below)d*=.74;else if(sub.d>10)d*=lerp(1,.5,smooth(10,14,sub.d));   /* closer when only the masts show */
+    ty=below?sinkY+(s==="Gull"?-1:.5):Math.max(sinkY+ty,1.2);
+    d*=Math.max(1,Math.min(1.7,1.1/camera.aspect));
+    wantP.set(Math.cos(cam.yaw)*Math.cos(p)*d, ty+Math.sin(p)*d, Math.sin(cam.yaw)*Math.cos(p)*d);
+    wantT.set(below?0:lerp(0,3,1-topside),ty,0);
+    if(s==="Rendezvous"&&cow.g.visible){                     /* both boats in one frame */
+      const mx=Math.min(cow.g.position.x*.5,90), mz=cow.g.position.z*.5;
+      const more=Math.max(1,Math.min(2.6,(Math.abs(cow.g.position.x)+60)/(cam.dist*1.35)));
+      wantP.x=wantP.x*1.3*more+mx;wantP.z=wantP.z*1.3*more+mz;wantP.y*=more;wantT.x+=mx;wantT.z+=mz;
+    }
+    const top=waveHeight(wantP.x,wantP.z);
+    wantP.y=below?Math.max(-139.5,Math.min(wantP.y,top-1.6)):Math.max(wantP.y,top+1);
+  }
+  if(Math.abs(cam.fov-fov)>.05){cam.fov+=(fov-cam.fov)*(1-Math.exp(-dt*4));camera.fov=cam.fov;camera.updateProjectionMatrix();}
+  cam.blend=Math.min(1,cam.blend+dt/(reduced?.01:3.5));
+  const k=smooth(0,1,cam.blend);
+  cam.pos.lerpVectors(cam.from,wantP,k);cam.target.lerpVectors(cam.fromT,wantT,k);
+  camera.position.copy(cam.pos);camera.lookAt(cam.target);
+  $("scope").classList.toggle("on",s==="Periscope"&&cam.blend>.93);
+  camUnder=cam.pos.y<waveHeight(cam.pos.x,cam.pos.z);
+  U.uUnder.value=camUnder?1:0;U.uEye.value=(1+Math.max(0,-cam.pos.y)*.032)*(1+(1-dayness)*1.6);   /* eyes adjust to depth and to night */
+  fill.position.copy(cam.pos);fill.position.y+=25;
+  dome.position.copy(camera.position);
+}
+
+/* ---------- sky state by the hour ---------- */
+const KEYS=[ /* sun elevation, zenith, horizon, sun colour, cloud */
+  [-.5,  0x0a1730,0x233a57,0x000000,0x2a3b55],
+  [-.14, 0x13244a,0x364a70,0x6a3a30,0x2a3350],
+  [ 0,   0x2b4474,0xdb8a66,0xff7a3a,0x8a6676],
+  [ .16, 0x3d6ea3,0xf0c795,0xffc070,0xe9c4ab],
+  [ .45, 0x2f70b5,0xb4d3e4,0xfff0d0,0xf2f4f4],
+  [ .9,  0x2464ad,0xa9cbe0,0xfff6e2,0xf5f7f8]
+].map(k=>[k[0],...k.slice(1).map(C)]);
+const outCols=[U.uZenith,U.uHorizon,U.uSunCol,U.uCloudCol], greyTmp=C(0);
+let dayness=1;
+function updateSky(){
+  const {e,a}=sunAngles(state.hour), el=Math.sin(e);
+  const az=a-(course-HOME_COURSE)*Math.PI/180;               /* the sky swings round as she turns */
+  U.uSunDir.value.set(Math.cos(e)*Math.cos(az),el,Math.cos(e)*Math.sin(az));
+  U.uMoonDir.value.set(Math.cos(az+2.4)*.85,clamp(-el,.06,.6),Math.sin(az+2.4)*.85).normalize();
+  let i=0;while(i<KEYS.length-2&&el>KEYS[i+1][0])i++;
+  const A=KEYS[i],B=KEYS[i+1],t=clamp((el-A[0])/(B[0]-A[0]),0,1);
+  outCols.forEach((u,j)=>u.value.copy(A[j+1]).lerp(B[j+1],t));
+  dayness=smooth(-.14,.32,el);
+  const grey=lerp(.05,.6,dayness);
+  greyTmp.setRGB(grey*.93,grey,grey*1.06);
+  U.uZenith.value.lerp(greyTmp,wx.over*.85);
+  U.uHorizon.value.lerp(greyTmp.clone().multiplyScalar(1.12),wx.over*.8);
+  U.uCloudCol.value.lerp(greyTmp.clone().multiplyScalar(.82),wx.over*.8);
+  U.uNight.value=1-smooth(-.2,.02,el);
+  U.uDay.value=U.uLight.value=dayness;
+  const day=el>-.04;
+  sun.position.copy(day?U.uSunDir.value:U.uMoonDir.value).multiplyScalar(100);
+  sun.color.copy(day?U.uSunCol.value:C(0x8fa8d0));
+  sun.intensity=(day?lerp(.45,1.05,dayness):.55)*(1-wx.over*.65);
+  amb.color.copy(U.uZenith.value).lerp(U.uHorizon.value,.5);
+  amb.groundColor.setHex(0x0e232c).multiplyScalar(.4+dayness);
+  amb.intensity=lerp(.7,1.05,dayness);
+  fill.intensity=lerp(.25,.38,dayness);
+  scene.fog.color.copy(U.uHorizon.value);
+}
