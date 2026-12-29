@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 64 64">
+  <title>Still Watch</title>
+  <clipPath id="tile"><rect width="64" height="64" rx="14"/></clipPath>
+  <g clip-path="url(#tile)">
+    <rect width="64" height="64" fill="#0b141b"/>
+    <circle cx="32" cy="35" r="22" fill="#d9a85b"/>
+    <rect y="41" width="64" height="23" fill="#123646"/>
+    <path fill="#0b141b" d="M8 41 C13 39 17 36 22 32 L23 28 H40 C45 28 47 31 47.5 34 L48.5 41 Z"/>
+    <path fill="#0b141b" d="M34 10 h3.4 v19 h-3.4 z M27.6 17 h3.4 v12 h-3.4 z"/>
+    <path fill="#0b141b" d="M3 40.5 H61 L55 45 H10 Z"/>
+    <path stroke="#d9a85b" stroke-width="2.8" stroke-linecap="round" fill="none" d="M19 50.5 H45"/>
+    <path stroke="#d9a85b" stroke-width="2.8" stroke-linecap="round" fill="none" opacity=".55" d="M26 57 H38"/>
+  </g>
+</svg>
