@@ -85,13 +85,37 @@ h1 small {
 #readout {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
-  padding: 8px 14px;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* one box each for the voyage, what the boat restores herself, and what only the supply boat brings */
+#readout .group {
+  padding: 6px 14px 8px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-#readout div {
+#readout .supply {
+  border-color: rgb(217 168 91 / 0.55);
+}
+#readout p {
+  margin: 0 0 5px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--line);
+  font: 600 11px var(--display);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+#readout .supply p {
+  color: #d9a85b;
+}
+#readout .stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+#readout .stats div {
   min-width: 54px;
 }
 #readout span {
@@ -384,14 +408,23 @@ button[aria-disabled="true"] {
     height: 36px;
   }
   #readout {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    flex-direction: column;
     width: 100%;
-    gap: 6px 8px;
-    padding: 6px 10px;
+    gap: 5px;
     font-size: 14px;
   }
-  #readout div {
+  #readout .group {
+    padding: 4px 10px 5px;
+  }
+  #readout p {
+    margin-bottom: 3px;
+  }
+  #readout .stats {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px 8px;
+  }
+  #readout .stats div {
     min-width: 0;
   }
   #readout span {
