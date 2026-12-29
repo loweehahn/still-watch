@@ -1355,10 +1355,38 @@ function dotTexture(){
   return new THREE.CanvasTexture(c);
 }
 const soft=dotTexture();
+/* a lit lamp seen through a lens: a hot centre, light that thins out unevenly, and a few faint rays */
+function glowTexture(shape){
+  const N=256, c=document.createElement("canvas");c.width=c.height=N;
+  const x=c.getContext("2d"), img=x.createImageData(N,N);
+  const rays=[[.21,1],[1.78,1],[.93,.4],[2.55,.4]];             /* angle, strength */
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const u=(i+.5)/N*2-1, v=(j+.5)/N*2-1, r=Math.hypot(u,v), edge=Math.max(0,1-r*r);
+    let a=shape(r)*edge*edge;
+    if(shape.rays)rays.forEach(([t,k])=>{
+      const off=(u*Math.sin(t)-v*Math.cos(t))/(.004+r*.012);
+      a+=k*.3*Math.exp(-off*off)*Math.pow(Math.max(0,1-r),2.4);
+    });
+    a+=(Math.random()-.5)*(a>.004?.008:0);                      /* dither, so the fade has no rings */
+    const n=(j*N+i)*4;img.data[n]=img.data[n+1]=img.data[n+2]=255;img.data[n+3]=clamp(a,0,1)*255;
+  }
+  x.putImageData(img,0,0);
+  return new THREE.CanvasTexture(c);
+}
+const haloShape=r=>.62/(1+Math.pow(r/.08,2))+.17*Math.pow(Math.max(0,1-r),2);haloShape.rays=true;
+const haloTex=glowTexture(haloShape), coreTex=glowTexture(r=>Math.exp(-Math.pow(r/.34,2.6)));
 const lamps=[];
 function lamp(x,y,z,color,size){
-  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:soft,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
-  s.position.set(x,y,z);s.scale.set(size,size,1);boat.add(s);lamps.push(s);
+  const tint=new THREE.Color(color);
+  const sprite=map=>{
+    const s=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,fog:false,blending:THREE.AdditiveBlending}));
+    s.position.set(x,y,z);boat.add(s);return s;
+  };
+  const bulb=new THREE.Mesh(new THREE.SphereGeometry(.085,12,9),new THREE.MeshBasicMaterial({color}));
+  bulb.position.set(x,y,z);boat.add(bulb);
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,.1,10),new THREE.MeshStandardMaterial({color:0x1a2024,roughness:.6,metalness:.5}));
+  base.position.set(x,y-.11,z);boat.add(base);
+  lamps.push({tint,size,bulb,halo:sprite(haloTex),core:sprite(coreTex),hot:tint.clone().lerp(new THREE.Color(0xffffff),.6),seed:lamps.length*2.3});
 }
 lamp(3.55,YT+8.2,0,0xfff1d0,1.5);lamp(3.2,YT+1.95,-1.54,0xff4534,1);lamp(3.2,YT+1.95,1.54,0x35e08a,1);
 lamp(-29.5,deckY(-29.5)+1.5,0,0xfff1d0,.9);
@@ -2680,7 +2708,7 @@ const cine=(function(){
   sun.shadow.bias=-.0009;sun.shadow.normalBias=.14;
   /* layer 1 holds what the water mirrors: the boat, its lamps and the lights on them */
   boat.traverse(o=>{
-    if(o.isSprite){o.layers.enable(1);o.material.color.multiplyScalar(2.6);return;}
+    if(o.isSprite){o.layers.enable(1);return;}
     if(o.isMesh&&!o.material.transparent){o.layers.enable(1);o.receiveShadow=true;
       o.castShadow=o.material!==M.deck;                 /* the flat casing would only shade itself */
     }
@@ -2896,7 +2924,17 @@ function frame(now){
   moveCrew(dt,wx.sea<.9&&wx.rain<.2&&speed<11);
   const dark=Math.max(U.uNight.value,wx.fog>.005?.6:0,(1-dayness)*.9);
   const lit=dark*(sub.below>.3?0:1);                         /* lamps out before diving */
-  lamps.forEach(l=>{l.material.opacity=lit;l.visible=lit>.05;});
+  const haze=clamp(wx.fog*70+wx.rain*.6,0,1), hdr=U.uHDR.value;         /* wet air spreads the light */
+  lamps.forEach(l=>{
+    const breathe=1+.035*Math.sin(T*7.3+l.seed)*Math.sin(T*2.9+l.seed*2);
+    const halo=l.size*(3.8+3*haze)*breathe, core=l.size*.3*breathe;
+    l.halo.visible=l.core.visible=lit>.05;
+    l.halo.scale.set(halo,halo,1);l.core.scale.set(core,core,1);
+    l.halo.material.opacity=lit*(.85-.2*haze);l.core.material.opacity=lit;
+    l.halo.material.color.copy(l.tint).multiplyScalar(hdr?1.5:1);
+    l.core.material.color.copy(l.hot).multiplyScalar(hdr?2:1);
+    l.bulb.material.color.copy(l.tint).multiplyScalar(.22+lit*(hdr?2.2:.78));     /* dull glass when off */
+  });
   deckLight.intensity=lit*1.3;
 
   /* spray torn off the bow wave and the churn astern */
