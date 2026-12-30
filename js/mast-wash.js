@@ -31,6 +31,13 @@ const mastWash = (function () {
     from = V3(0, 0, 0),
     pace = V3(0, 0, 0);
 
+  /* air dragged down by each mast: a trail of bubbles, which is what shows from under the sea */
+  /* mostly fine ones, with a few fat ones among them */
+  const fizz = [particles(2600, 0xffffff, 0.26), particles(800, 0xffffff, 0.5)];
+  fizz.forEach((f) => {
+    f.m.fog = false;
+  });
+
   masts.forEach((m) => {
     const pos = new Float32Array((NL + 1) * (NW + 1) * 3),
       at = new Float32Array((NL + 1) * (NW + 1) * 2) /* metres aft of the mast, metres to the side */,
@@ -55,6 +62,7 @@ const mastWash = (function () {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      fog: false,
     });
     const spot = attribute("spot", "vec2"),
       back = spot.x,
@@ -92,16 +100,29 @@ const mastWash = (function () {
       /* from below the churn is a bright, green-blue patch against the surface */
       fromUnder = mix(vec3(0.02, 0.09, 0.12), vec3(0.45, 0.8, 0.85), lit);
     mat.colorNode = mix(onTop, fromUnder, below);
-    mat.opacityNode = cl(foam.mul(strength).mul(1.2), 0, 0.85);
+    /* its own haze: the air's from above, the water's murk from below */
+    const away = TSL.positionView.z.negate(),
+      haze = away.mul(TSL.reference("density", "float", scene.fog)),
+      clear = mix(exp(haze.mul(haze).negate()), exp(away.mul(U.uMurk).mul(-0.2)), below);
+    mat.opacityNode = cl(foam.mul(strength).mul(mix(float(1.2), float(1.8), below)), 0, 0.85).mul(clear);
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false;
     mesh.visible = false;
     scene.add(mesh);
-    Object.assign(m, { mesh, pos, at, strength, way, run, length, below, owed: 0, on: 0 });
+    Object.assign(m, { mesh, pos, at, strength, way, run, length, below, owed: 0, fizz: 0, on: 0 });
   });
 
   function step(dt) {
-    const flow = speed * 0.514;
+    const flow = speed * 0.514,
+      light = U.uLight.value * 0.85 + 0.12,
+      /* further off they are dimmer, as anything is in water */
+      dim = camUnder ? Math.exp(-camera.position.distanceTo(boat.position) * U.uMurk.value * 0.18) : 1;
+    fizz.forEach((f) => {
+      f.m.color.setRGB(0.8 * light, light, light);
+      f.m.opacity = 0.95 * dim;
+      f.pts.visible = camUnder; /* they belong under the sea */
+      f.step(dt, -0.22);
+    });
     masts.forEach((m) => {
       probe.set(m.x, YT + m.top + m.g.position.y, m.z);
       boat.localToWorld(probe);
@@ -128,7 +149,7 @@ const mastWash = (function () {
         for (let j = 0; j <= NW; j++, k++) {
           const side = half * ((j / NW) * 2 - 1),
             x = probe.x - back,
-            z = probe.z + side;
+            z = probe.z + side * (under ? 1.6 : 1);
           m.pos[k * 3] = x;
           m.pos[k * 3 + 1] = waveHeight(x, z) + (under ? -0.14 : 0.11); /* clear of the fine ripples */
           m.pos[k * 3 + 2] = z;
@@ -139,6 +160,12 @@ const mastWash = (function () {
       m.mesh.geometry.attributes.position.needsUpdate = true;
       m.mesh.geometry.attributes.spot.needsUpdate = true;
       if (!cutting || flow < 0.8) return;
+      /* dragged down as they are shed, then rising: a ragged cone, not a slab */
+      for (m.fizz += dt * (80 + 240 * way) * m.size; m.fizz >= 1; m.fizz--) {
+        from.set(probe.x - rand(0, 0.8), sea - rand(0.1, 0.45), probe.z + rand(-1, 1) * (m.r + 0.08));
+        pace.set(-flow * rand(0.7, 1), -(Math.random() ** 2) * (0.5 + 0.9 * way), rand(-0.35, 0.35));
+        fizz[Math.random() < 0.18 ? 1 : 0].emit(from, pace, 0.3 + Math.random() ** 1.5 * 1.9);
+      }
       /* the feather: water climbs the leading face about as high as her speed would lift it, then falls aft */
       const climb = Math.sqrt(2 * 9.8 * Math.min(1.5, (flow * flow) / 19.6)) * (0.8 + 0.2 * m.size);
       for (m.owed += dt * (10 + 55 * way) * m.size; m.owed >= 1; m.owed--) {
