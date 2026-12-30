@@ -156,6 +156,7 @@ function catchUp(seconds) {
     { under: state.dive !== "Surface", depth: wantDepth(), snorkel: !!state.snort },
     state.speed,
     captainEases(WEATHER[state.weather] ? WEATHER[state.weather].sea : wx.sea, 0.6) ? EASE : 1,
+    state.surfaceSpeed || state.speed,
   );
   if ((end.flat || end.foul) && state.dive !== "Surface") order("Surface");
   const m = state.meet;

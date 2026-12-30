@@ -63,6 +63,10 @@ function order(n) {
   $("dive-" + n.replace(/\s/g, "-")).click();
 }
 let lastDive = state.dive;
+function setOrder(name) {
+  state.speed = name;
+  Object.keys(SPEEDS).forEach((n) => $("speed-" + n).setAttribute("aria-pressed", n === name));
+}
 function diveOrdered() {
   if (state.dive === "Surface" && sub.short()) {
     log("Not enough compressed air to surface. Go to periscope depth and raise the snorkel.");
@@ -87,6 +91,16 @@ function diveOrdered() {
     return;
   }
   if (state.dive !== "Periscope depth") state.snort = false;
+  /* she goes under at slow ahead to spare the battery, and her surface order comes back when she does */
+  if (state.dive !== "Surface" && lastDive === "Surface") {
+    state.surfaceSpeed = state.speed;
+    if (state.speed !== "Slow") log("Motors to slow ahead to spare the battery.");
+    setOrder("Slow");
+  } else if (state.dive === "Surface" && lastDive !== "Surface" && state.surfaceSpeed) {
+    if (state.speed !== state.surfaceSpeed) log("Surface engine order restored: " + state.surfaceSpeed + ".");
+    setOrder(state.surfaceSpeed);
+    state.surfaceSpeed = "";
+  }
   if (state.dive === "Set depth" && sub.d > 9) log("New depth, " + state.depth + " metres.");
   if (state.dive === "Periscope depth" && sub.d > 18) log("Periscope depth.");
   if (state.dive === "Surface" && sub.d > 9) log("Stand by to surface.");

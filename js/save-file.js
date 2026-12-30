@@ -44,6 +44,7 @@ function readSave(text) {
   pick("view", VIEWS);
   pick("weather", Object.keys(WEATHER).concat("Live"));
   pick("speed", Object.keys(SPEEDS));
+  pick("surfaceSpeed", Object.keys(SPEEDS));
   pick("rate", Object.keys(RATES));
   pick("dive", ["Surface", "Periscope depth", "Set depth"]);
   num("hour", 0, 24);

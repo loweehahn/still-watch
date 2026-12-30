@@ -26,6 +26,7 @@ const state = {
   view: "Orbit",
   weather: "Fair",
   speed: "Half",
+  surfaceSpeed: "" /* the engine order to go back to when she surfaces */,
   rate: "My clock",
   hour: 17.5,
   date: "",
@@ -50,6 +51,7 @@ if (!state.v) {
   state.rate = "My clock";
 } /* settings saved before the clock followed yours */
 if (!(state.speed in SPEEDS)) state.speed = "Half";
+if (!(state.surfaceSpeed in SPEEDS)) state.surfaceSpeed = "";
 if (!(state.rate in RATES)) state.rate = "My clock";
 if (!VIEWS.includes(state.view)) state.view = "Orbit";
 state.hour = state.rate === "My clock" ? nowHour() : clamp(+state.hour || 17.5, 0, 24);

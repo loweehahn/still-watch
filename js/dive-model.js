@@ -269,7 +269,7 @@ function makeDive(o) {
   };
   /* time nobody watched, in real seconds: manoeuvre in fine steps until she has settled,
      then only the battery and the air move, in minute steps. Says whether either forced her up. */
-  s.away = (seconds, want, order, ease = 1) => {
+  s.away = (seconds, want, order, ease = 1, onceUp = order) => {
     let t = 0,
       fine = 900;
     const end = { flat: false, foul: false, dry: false, miles: 0 };
@@ -279,6 +279,7 @@ function makeDive(o) {
       if (what === "dead" || what === "foul") {
         end[what === "dead" ? "flat" : "foul"] = true;
         orders.under = orders.snorkel = false;
+        order = onceUp;
         fine = t + 900;
       }
     };
