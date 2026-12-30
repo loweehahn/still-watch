@@ -243,8 +243,11 @@ function stepDive(dt) {
     0.8,
   );
   slide(hoist.aerials, away ? -2.4 : 0, 0.8);
+  /* radians a second: extra urgency at full, held below the rate where three blades would seem to turn
+     backwards on screen */
+  const spin = Math.min(30, revs * 1.25 * (1 + 0.6 * clamp((revs - 10) / 4, 0, 1)) * (1 + rough.race * 0.9));
   rig.screws.forEach((s, i) => {
-    s.rotation.x += (i ? 1 : -1) * dt * revs * 1.25 * (1 + rough.race * 0.9);
+    s.rotation.x += (i ? 1 : -1) * dt * spin;
   });
   rig.cav.step(dt, state.speed, revs, sub.d, rig.screws[1].rotation.x, camUnder || LENS.split);
   rig.planes.forEach((p) => {
