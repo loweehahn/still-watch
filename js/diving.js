@@ -231,8 +231,15 @@ function stepDive(dt) {
   const slide = (g, y, r) => {
     g.position.y += clamp(y - g.position.y, -r * dt, r * dt);
   };
-  slide(hoist.attack, deep ? -5.1 : 0, 1.1);
-  slide(hoist.night, away ? -4.4 : 0, 1.1);
+  /* periscopes are for seeing from just under the sea: housed on the surface, where the watch has its own
+     eyes, and housed again deeper down */
+  const looking =
+    sub.below >= 1 &&
+    ((state.dive === "Periscope depth" && sub.d > 9 && !deep) ||
+      (state.dive !== "Set depth" && Math.abs(sub.d - PERISCOPE) < 1.2));
+  /* the Periscope view raises the one it looks through */
+  slide(hoist.attack, looking || (cam.shot === "Periscope" && scopeUp()) ? 0 : -5.1, 1.1);
+  slide(hoist.night, looking ? 0 : -4.4, 1.1);
   slide(
     hoist.snorkel,
     sub.snort > 0 || (state.snort && state.dive === "Periscope depth" && Math.abs(sub.d - PERISCOPE) < 1.6)

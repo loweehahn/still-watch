@@ -927,6 +927,8 @@ const hoist = {};
   boat.add(g);
   hoist[k] = g;
 });
+hoist.attack.position.y = -5.1; /* both periscopes start housed */
+hoist.night.position.y = -4.4;
 let mount = hoist.night; /* the group the next parts belong to */
 function mast(x, z, base, top, r, m) {
   bar(V3(x, YT + base, z), V3(x, YT + top, z), r, m || M.dark, mount);
@@ -957,7 +959,7 @@ for (let i = 0; i <= 3; i++)
   bar(V3(0.8, YT + 4.0 + i * 0.23, -1.32), V3(0.8, YT + 4.0 + i * 0.23, -0.52), 0.018, M.dark, mount);
 for (let i = 0; i <= 5; i++)
   bar(V3(0.8, YT + 4.0, -1.32 + i * 0.16), V3(0.8, YT + 4.69, -1.32 + i * 0.16), 0.01, M.dark, mount);
-mast(4.95, -0.72, 2.9, 4.75, 0.022, M.rail); /* rod aerial */
+mast(4.95, -0.72, 2.9, 4.75, 0.05, M.rail); /* rod aerial, with the masthead lamp */
 mast(4.8, 0.85, 2.9, 3.75, 0.04, M.rail);
 add(
   new THREE.TorusGeometry(0.19, 0.024, 6, 24),

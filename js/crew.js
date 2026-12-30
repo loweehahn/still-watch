@@ -572,7 +572,7 @@ function lamp(x, y, z, color, size, on = boat) {
     seed: lamps.length * 2.3,
   });
 }
-lamp(3.55, YT + 8.2, 0, 0xfff1d0, 1.5, hoist.attack);
+lamp(4.95, YT + 4.85, -0.72, 0xfff1d0, 1.5, hoist.aerials);
 lamp(3.2, YT + 1.95, -1.54, 0xff4534, 1);
 lamp(3.2, YT + 1.95, 1.54, 0x35e08a, 1);
 lamp(-29.5, deckY(-29.5) + 1.5, 0, 0xfff1d0, 0.9);
