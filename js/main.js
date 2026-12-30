@@ -214,6 +214,8 @@ function frame(now) {
   perched.g.visible = dayness > 0.45 && calm && speed < 9.5;
   perched.body.rotation.y = Math.sin(T * 0.4) * 0.14;
 
+  sealife.step(dt);
+
   /* a pod of dolphins now and then */
   nextPod -= dt;
   if (nextPod < 0) {

@@ -1,0 +1,432 @@
+"use strict";
+/* ---------- whales, sharks and turtles: our own models, each calling now and then ----------
+   Every visit rises out of the dim water, passes by and goes back into it, so nothing pops in or out. Near the
+   surface they break it (a whale blows, a shark shows its fin, a turtle pokes its head up); with the boat deep
+   they swim about at her depth. */
+const sealife = (function () {
+  const skin = mat(0xffffff, {
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    rough: 0.5,
+    metal: 0.05,
+    wear: 0,
+  });
+
+  /* a shape built from coloured triangles */
+  function shape(build) {
+    const pos = [],
+      col = [];
+    const tri = (a, b, c, colour) =>
+      [a, b, c].forEach((v) => {
+        pos.push(v[0], v[1], v[2]);
+        col.push(colour.r, colour.g, colour.b);
+      });
+    /* rows of [x, half height, half width, centre height], nose first */
+    const loft = (rows, back, belly, blotch) => {
+      /* round the outline off between the measured rows */
+      const up = rows.slice().reverse(),
+        along = [1, 2, 3].map((k) => curve(up.map((row) => [row[0], row[k]]))),
+        fine = [];
+      rows.forEach((row, i) => {
+        const next = rows[i + 1];
+        for (let k = 0; k < (next ? 4 : 1); k++) {
+          const x = next ? lerp(row[0], next[0], k / 4) : row[0];
+          fine.push([x, ...along.map((f) => f(x))]);
+        }
+      });
+      const N = 28,
+        rings = fine.map(([x, ry, rz, yc]) =>
+          Array.from({ length: N }, (_, j) => {
+            const a = (j / N) * TAU;
+            return [x, yc + ry * Math.cos(a), rz * Math.sin(a)];
+          }),
+        );
+      for (let i = 0; i < rings.length - 1; i++)
+        for (let j = 0; j < N; j++) {
+          const a = rings[i][j],
+            b = rings[i][(j + 1) % N],
+            c = rings[i + 1][j],
+            d = rings[i + 1][(j + 1) % N];
+          let colour = Math.cos(((j + 0.5) / N) * TAU) > -0.3 ? back : belly;
+          if (blotch && Math.sin((i >> 2) * 12.9 + (j >> 2) * 7.7) > 0.45) colour = blotch;
+          tri(a, c, b, colour);
+          tri(b, c, d, colour);
+        }
+    };
+    /* a thin blade from an outline, laid into place */
+    const blade = (outline, place, colour) => {
+      const pts = new THREE.SplineCurve(outline.map((q) => new THREE.Vector2(q[0], q[1]))).getPoints(36);
+      THREE.ShapeUtils.triangulateShape(pts, []).forEach((f) =>
+        tri(...f.map((i) => place(pts[i].x, pts[i].y)), colour),
+      );
+    };
+    build(loft, blade);
+    return rounded(tinted(pos, col));
+  }
+
+  function body(geo, parent) {
+    const o = add(geo, skin, 0, 0, 0, parent);
+    o.frustumCulled = false;
+    return o;
+  }
+
+  function whale() {
+    const g = new THREE.Group(),
+      back = C(0x243038),
+      pale = C(0xaab4b4);
+    const geo = shape((loft, blade) => {
+      loft(
+        [
+          [7, 0.05, 0.1, -0.1],
+          [6.4, 0.45, 0.7, -0.15],
+          [5, 0.95, 1.2, -0.1],
+          [3, 1.45, 1.5, 0],
+          [0.5, 1.55, 1.45, 0],
+          [-2, 1.15, 1, 0.1],
+          [-4.2, 0.65, 0.5, 0.15],
+          [-5.8, 0.3, 0.2, 0.2],
+          [-6.6, 0.2, 0.12, 0.2],
+        ],
+        back,
+        pale,
+      );
+      blade(
+        [
+          [-2.6, 1.15],
+          [-3.4, 1.65],
+          [-3.6, 1.05],
+        ],
+        (x, y) => [x, y, 0],
+        back,
+      );
+      [-1, 1].forEach((s) =>
+        blade(
+          [
+            [2.9, 0],
+            [1.4, 2.2],
+            [-0.3, 3.9],
+            [0.4, 2.2],
+            [1.5, 0],
+          ],
+          (x, o) => [x, -0.6 - o * 0.3, s * (1.2 + o * 0.85)],
+          pale,
+        ),
+      );
+      blade(
+        [
+          [-6.3, 0],
+          [-7, 1.2],
+          [-8.1, 2.3],
+          [-7.8, 0.9],
+          [-7.4, 0],
+          [-7.8, -0.9],
+          [-8.1, -2.3],
+          [-7, -1.2],
+        ],
+        (x, z) => [x, 0.2, z],
+        back,
+      );
+      [-1, 1].forEach((s) =>
+        blade(
+          [
+            [5.1, -0.15],
+            [4.9, 0.05],
+            [4.7, -0.15],
+          ],
+          (x, y) => [x, y, s * 1.23],
+          C(0x05080a),
+        ),
+      );
+    });
+    body(geo, g);
+    return { g, geo };
+  }
+
+  function shark() {
+    const g = new THREE.Group(),
+      back = C(0x4d5a62),
+      pale = C(0xd8dcd8);
+    const geo = shape((loft, blade) => {
+      loft(
+        [
+          [2, 0.02, 0.02, -0.02],
+          [1.75, 0.13, 0.14, -0.02],
+          [1.3, 0.27, 0.26, 0],
+          [0.5, 0.38, 0.32, 0],
+          [-0.4, 0.31, 0.25, 0],
+          [-1.2, 0.16, 0.12, 0.02],
+          [-1.75, 0.07, 0.05, 0.04],
+        ],
+        back,
+        pale,
+      );
+      blade(
+        [
+          [0.55, 0.34],
+          [-0.15, 1.05],
+          [-0.35, 1],
+          [-0.3, 0.32],
+        ],
+        (x, y) => [x, y, 0],
+        back,
+      );
+      [-1, 1].forEach((s) =>
+        blade(
+          [
+            [0.9, 0],
+            [0.2, 0.85],
+            [0, 0.9],
+            [0.3, 0],
+          ],
+          (x, o) => [x, -0.18 - o * 0.35, s * (0.26 + o * 0.9)],
+          back,
+        ),
+      );
+      /* an upright tail, the upper lobe the longer */
+      blade(
+        [
+          [-1.6, 0.06],
+          [-2.45, 0.85],
+          [-2.2, 0.15],
+          [-2.05, 0],
+          [-2.3, -0.45],
+          [-1.65, -0.05],
+        ],
+        (x, y) => [x, y, 0],
+        back,
+      );
+      [-1, 1].forEach((s) =>
+        blade(
+          [
+            [1.55, 0.03],
+            [1.48, 0.1],
+            [1.41, 0.03],
+          ],
+          (x, y) => [x, y, s * 0.215],
+          C(0x05080a),
+        ),
+      );
+    });
+    body(geo, g);
+    return { g, geo };
+  }
+
+  function turtle() {
+    const g = new THREE.Group(),
+      shell = C(0x4c5230),
+      plate = C(0x77683a),
+      soft = C(0x7d8a68),
+      under = C(0xa49c72);
+    body(
+      shape((loft) => {
+        loft(
+          [
+            [0.62, 0.05, 0.16, 0],
+            [0.52, 0.17, 0.36, 0.03],
+            [0.15, 0.27, 0.5, 0.05],
+            [-0.25, 0.23, 0.45, 0.04],
+            [-0.55, 0.11, 0.24, 0.02],
+            [-0.7, 0.02, 0.04, 0],
+          ],
+          shell,
+          under,
+          plate,
+        );
+        loft(
+          [
+            [1.14, 0.03, 0.03, 0.03],
+            [1.05, 0.11, 0.11, 0.05],
+            [0.9, 0.15, 0.15, 0.06],
+            [0.74, 0.1, 0.1, 0.04],
+            [0.5, 0.1, 0.12, 0],
+          ],
+          soft,
+          under,
+          plate,
+        );
+      }),
+      g,
+    );
+    [-1, 1].forEach((side) => {
+      const eye = body(paint(new THREE.SphereGeometry(0.028, 8, 6), 0x05080a), g);
+      eye.position.set(0.98, 0.09, side * 0.12);
+    });
+    /* four paddles, each on its own pivot */
+    const fins = [
+      [0.35, 0.34, 0.75, 0.2],
+      [-0.45, 0.28, 0.36, 0.16],
+    ].flatMap(([x, z, long, wide]) =>
+      [-1, 1].map((s) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(x, -0.02, s * z);
+        g.add(pivot);
+        body(
+          shape((loft, blade) =>
+            blade(
+              [
+                [wide * 0.6, 0],
+                [-long * 0.15, long * 0.7],
+                [-long * 0.55, long],
+                [-wide - long * 0.2, long * 0.55],
+                [-wide * 0.6, 0],
+              ],
+              (bx, o) => [bx, 0, s * o],
+              soft,
+            ),
+          ),
+          pivot,
+        );
+        return { pivot, s, fore: x > 0 };
+      }),
+    );
+    return { g, fins };
+  }
+
+  /* bends the spine: up and down for a whale, side to side for a shark */
+  function wave(a, axis, amp, phase) {
+    const at = a.geo.attributes.position,
+      p = at.array,
+      base = a.base;
+    const offset = axis === "y" ? 1 : 2;
+    for (let i = 0; i < p.length; i += 3) {
+      const tail = Math.max(0, 1 - base[i] / a.head);
+      p[i + offset] = base[i + offset] + Math.sin(phase + base[i] * a.wave) * amp * tail * tail;
+    }
+    at.needsUpdate = true;
+  }
+
+  const make = (name, model, extra) => {
+    const a = Object.assign(
+      { name, t: null, next: 0, x: 0, z: 0, side: 1, deep: false, prev: V3(0, 0, 0) },
+      model,
+      extra,
+    );
+    if (a.geo) a.base = a.geo.attributes.position.array.slice();
+    a.g.rotation.order = "YXZ";
+    a.g.visible = false;
+    scene.add(a.g);
+    return a;
+  };
+  const animals = [
+    make("whale", whale(), { life: 56, head: 6, wave: 0.35, first: 40, every: [150, 320], scale: 1 }),
+    make("shark", shark(), { life: 48, head: 1.6, wave: 1.7, first: 75, every: [110, 260], scale: 1.15 }),
+    make("turtle", turtle(), { life: 40, first: 25, every: [70, 180], scale: 1.1 }),
+  ];
+  animals.forEach((a) => {
+    a.g.scale.setScalar(a.scale);
+    a.next = a.first;
+  });
+
+  const SEEN = {
+    whale: "Whale blowing off the ",
+    shark: "A shark's fin off the ",
+    turtle: "A turtle paddling past to ",
+  };
+  function visit(a) {
+    a.t = 0;
+    a.deep = sub.d >= 17.5;
+    a.side = Math.random() < 0.5 ? -1 : 1;
+    a.seed = rand(0, TAU);
+    if (a.name === "whale") {
+      a.x = rand(-35, -5);
+      a.z = a.side * rand(26, 40);
+    } else if (a.name === "shark") {
+      a.x = rand(-10, 20);
+      a.z = a.side * rand(14, 22);
+    } else {
+      a.x = rand(30, 45);
+      a.z = a.side * rand(9, 15);
+    }
+    a.blown = 0;
+    const where = a.side < 0 ? "port" : "starboard";
+    log(a.deep ? "Hydrophones: something large and alive to " + where + "." : SEEN[a.name] + where + ".");
+    place(a, 0);
+    a.prev.copy(a.g.position);
+  }
+
+  function place(a, dt) {
+    const t = a.t;
+    /* 1 while it is here, 0 at the start and end of the visit, when it is down in the gloom */
+    const here = smooth(0, 7, t) * smooth(0, 7, a.life - t);
+    let x, y, z;
+    if (a.name === "whale") {
+      a.x += 1.1 * dt;
+      x = a.x;
+      z = a.z + Math.sin(t * 0.07 + a.seed) * 4;
+      /* up for two breaths, then down again */
+      const up = Math.max(0, Math.sin(clamp((t - 8) / 14, 0, 1) * Math.PI));
+      const again = Math.max(0, Math.sin(clamp((t - 26) / 14, 0, 1) * Math.PI));
+      y = a.deep ? 2 + Math.sin(t * 0.12 + a.seed) * 2 : lerp(-7, -1.1, Math.max(up, again));
+    } else if (a.name === "shark") {
+      const turn = t * 0.17 + a.seed;
+      x = a.x + Math.cos(turn) * 15;
+      z = a.z + Math.sin(turn) * 7 * a.side;
+      y = a.deep ? Math.sin(t * 0.2 + a.seed) * 2.5 : -0.75 + Math.sin(t * 0.21 + a.seed) * 0.3;
+    } else {
+      /* the boat overtakes it */
+      a.x -= (0.35 + Math.min(speed, 8) * 0.22) * dt;
+      x = a.x;
+      z = a.z + Math.sin(t * 0.13 + a.seed) * 1.5;
+      y = a.deep ? Math.sin(t * 0.3 + a.seed) : -0.45 + Math.sin(t * 0.5 + a.seed) * 0.2;
+    }
+    const level = a.deep ? boat.position.y : waveHeight(x, z);
+    y = level + lerp(-18, y, here);
+    if (a.deep) y = Math.min(y, -3); /* never out into the air */
+    a.g.position.set(x, y, z);
+  }
+
+  function step(dt) {
+    animals.forEach((a) => {
+      if (a.t === null) {
+        a.next -= dt;
+        if (a.next > 0) return;
+        a.next = rand(a.every[0], a.every[1]);
+        /* turtles keep to the shallows */
+        if (a.name !== "turtle" || sub.d < 25) visit(a);
+        return;
+      }
+      a.t += dt;
+      /* if the boat has gone deep, or come up, since this visit began, let it end */
+      if (a.deep !== sub.d >= 17.5) a.t = Math.max(a.t, a.life - 7);
+      if (a.t >= a.life) {
+        a.t = null;
+        a.g.visible = false;
+        return;
+      }
+      a.g.visible = true;
+      place(a, dt);
+      const vx = a.g.position.x - a.prev.x,
+        vy = a.g.position.y - a.prev.y,
+        vz = a.g.position.z - a.prev.z,
+        flat = Math.hypot(vx, vz);
+      if (dt > 0 && flat > 1e-4) {
+        const k = 1 - Math.exp(-dt * 3),
+          yaw = Math.atan2(-vz, vx),
+          pitch = clamp(Math.atan2(vy, flat), -0.55, 0.55);
+        const d = (((yaw - a.g.rotation.y) % TAU) + TAU * 1.5) % TAU;
+        a.g.rotation.y += (d - Math.PI) * (a.t < 0.2 ? 1 : k);
+        a.g.rotation.z += (pitch - a.g.rotation.z) * k;
+      }
+      a.prev.copy(a.g.position);
+      if (a.name === "whale") wave(a, "y", 0.55, -a.t * 2);
+      else if (a.name === "shark") wave(a, "z", 0.22, a.t * 4.5);
+      else
+        a.fins.forEach((f) => {
+          const beat = Math.sin(a.t * 2.4 + (f.fore ? 0 : 1.6));
+          f.pivot.rotation.x = -f.s * beat * (f.fore ? 0.5 : 0.2);
+          f.pivot.rotation.y = f.s * beat * 0.2;
+        });
+      /* the blow, each time the whale's head comes to the top */
+      if (a.name === "whale" && !a.deep)
+        [15, 33].forEach((at, i) => {
+          if (a.blown > i || a.t < at) return;
+          a.blown = i + 1;
+          const nose = V3(4.6, 1.1, 0).applyMatrix4(a.g.matrixWorld);
+          tmpP.set(nose.x, Math.max(nose.y, waveHeight(nose.x, nose.z)) + 0.3, nose.z);
+          for (let n = 0; n < 140; n++)
+            mist.emit(tmpP, tmpV.set(rand(-0.6, 0.6), rand(2.5, 7), rand(-0.6, 0.6)), rand(0.8, 2.2));
+        });
+    });
+  }
+  return { step, animals, visit };
+})();
