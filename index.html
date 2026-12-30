@@ -210,7 +210,7 @@
         document.getElementById("fail").style.display = "grid";
         throw e;
       }
-      for (const name of [
+      const names = [
         "settings",
         "dive-model",
         "saved-state",
@@ -241,7 +241,13 @@
         "waterline",
         "graphics",
         "main",
-      ]) {
+      ];
+      /* ask the server whether each file has changed, so that a reload never runs an old copy. Opened
+         straight from disk this cannot be asked, and need not be */
+      await Promise.allSettled(
+        names.map((name) => fetch("js/" + name + ".js", { cache: "no-cache" }).then((r) => r.blob())),
+      );
+      for (const name of names) {
         const script = document.createElement("script");
         script.src = "js/" + name + ".js";
         script.async = false;
