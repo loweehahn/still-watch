@@ -72,7 +72,6 @@ const U = {
   uFill: num(0) /* a soft lamp beside the watcher, for looking over the stern */,
   uMurk: num(0.016),
   uTop: num(1),
-  uMast: num(0),
   uSink: num(0),
   uHDR: num(1),
   uBreak: num(V3(999, 0, 0)),
@@ -747,18 +746,6 @@ const seaAbove = skinned(
       .mul(spd)
       .mul(1.25)
       .mul(step(0, sb));
-    const mx = float(4.2).sub(q.x),
-      mx0 = max(mx, 0); /* feather behind a periscope or snorkel */
-    const feather = exp(sq(az.sub(mx0.mul(0.2)).sub(0.1).div(mx0.mul(0.05).add(0.18))).negate())
-      .mul(exp(mx0.div(9).negate()))
-      .add(
-        exp(sq(q.y.div(mx0.mul(0.03).add(0.35))).negate())
-          .mul(exp(mx0.div(16).negate()))
-          .mul(0.8),
-      )
-      .mul(U.uMast)
-      .mul(clamp(U.uSpeed.div(6), 0, 1))
-      .mul(step(0, mx));
     const bd = breakOffsetNode(q);
     const crest = smoothstep(0.3, 2, U.uBreak.y)
       .mul(exp(sq(bd.add(0.2).div(select(bd.lessThan(-0.2), float(2.6), float(8)))).negate()))
@@ -771,7 +758,7 @@ const seaAbove = skinned(
       .mul(step(q.x, U.uCow.x.sub(30)))
       .mul(U.uCow.z)
       .mul(ragged.mul(0.7).add(0.5));
-    cover = max(max(cover, crest), max(churn, max(max(wash, roll), max(feather, theirs))));
+    cover = max(max(cover, crest), max(churn, max(max(wash, roll), theirs)));
     cover = clamp(
       max(
         cover,

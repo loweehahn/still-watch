@@ -98,7 +98,6 @@ function frame(now) {
   sun.target.updateMatrixWorld();
   sun.position.y += boat.position.y;
   U.uTop.value = topside;
-  U.uMast.value = (1 - topside) * (sub.d < 17.5 ? 1 : 0);
   const awash = sub.d < 11;
   deck.sheet.visible = awash;
   const hit = awash ? deck.step(dt) : 0;
@@ -279,6 +278,7 @@ function frame(now) {
       0.6,
     );
   }
+  mastWash.step(dt);
   droplets.step(dt, -speed * 0.514);
   sheets.step(dt, -speed * 0.514);
   mist.step(dt, -speed * 0.514);
