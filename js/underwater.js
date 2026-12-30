@@ -590,14 +590,14 @@ const rig = (function () {
   };
   /* ---- the screws ---- */
   /* From the US Navy design study: three blades, cast steel, 2.15 m across with a 2.13 m pitch and about
-     0.56 m2 of blade each, hubs 1.71 m off the centreline, turning outboard when going ahead.
+     0.56 m2 of blade each, hubs 2.58 m off the centreline, turning outboard when going ahead.
      The blade outline and thickness, the hub and the shaft supports are my own. */
   const RS = 1.075,
     R0 = 0.23,
     PITCH = 2.13,
-    SX = -32.7,
-    SY = -3.35,
-    SZ = 1.71;
+    SX = -31.75,
+    SY = STERN_Y,
+    SZ = 2.58;
   const chord = curve([
     [0, 0.4],
     [0.2, 0.63],
@@ -683,21 +683,14 @@ const rig = (function () {
       g.add(h);
       add(shape, M.screw, 0, 0, 0, h);
     }
-    taper(V3(SX + 0.3, SY, s * SZ), V3(-28.4, -3.16, s * 1.38), 0.1, 0.1, M.screw); /* shaft */
+    taper(V3(SX + 0.3, SY, s * SZ), V3(-30.2, SY, s * SZ), 0.11, 0.11, M.screw); /* shaft */
     taper(
-      V3(-29.6, -3.21, s * 1.45),
-      V3(-26.4, -3.07, s * 1.2),
-      0.11,
-      0.36,
+      V3(-30.7, SY, s * SZ),
+      V3(-28.3, SY, s * SZ),
+      0.26,
+      0.03,
       M.fin,
-    ); /* bossing where it leaves the hull */
-    taper(
-      V3(-32.25, SY, s * SZ),
-      V3(-30.4, -3.26, s * 1.56),
-      0.14,
-      0.23,
-      M.fin,
-    ); /* bearing, faired into the fixed fin */
+    ); /* its bearing, faired into the fixed fin */
     return g;
   });
   /* ---- cavitation ---- */
@@ -918,17 +911,21 @@ const rig = (function () {
   });
   const dome = add(new THREE.SphereGeometry(1, 20, 14), M.fin, 31.2, keelY(31.2) - 0.05, 0);
   dome.scale.set(1.5, 0.62, 0.85); /* listening gear under the bow */
-  /* the moving stern planes, in the wash behind the screws, turning on one stock through the skeg */
+  /* the moving stern planes, in the wash behind the screws, each on its stock out of the boss */
   const tail = [-1, 1].map((s) => {
-    const g = live(-34.15, STERN_Y, 0);
-    finPlate(
-      (u, c, face) => {
-        const x = lerp(0.55 - 0.15 * u * u * u * u, -0.8 + 0.3 * u * u * u, c);
-        return [x, face * 0.11 * (1 - 0.45 * u) * section2(c), s * lerp(0.12, 3.15, u)];
+    const g = live(-33, STERN_Y, 0);
+    slab(
+      (u, c) => {
+        const tip = Math.max(0, u - 0.9) * 1.6; /* rounded off at the corners */
+        const x = lerp(0.5 - tip * tip * 3, -0.72 + tip * tip * 3, c);
+        return [[x, 0, s * lerp(1.22, 3.99, u)], 0.12 * Math.max(0.12, foil(c, 0.14))];
       },
+      1,
       M.fin,
       g,
     );
+    add(new THREE.CylinderGeometry(0.15, 0.15, 0.66, 16), M.screw, 0, 0, s * 0.92, g).rotation.x =
+      Math.PI / 2;
     return g;
   });
   return { screws, planes, tail, cav };

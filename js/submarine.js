@@ -126,7 +126,17 @@ function weather(m, wear, boot) {
     let sea = output.rgb.mul(sunlit(positionWorld.y)).mul(net.mul(2.4).add(1.15));
     sea = sea
       .add(waterGlow(Nw, positionWorld.y).mul(diffuseColor.rgb).mul(0.75))
-      .add(waterGlow(Rw, positionWorld.y).mul(F).mul(gloss).mul(0.5));
+      .add(waterGlow(Rw, positionWorld.y).mul(F).mul(gloss).mul(0.5))
+      .add(
+        diffuseColor.rgb
+          .mul(sunlit(positionWorld.y))
+          .mul(
+            pow(max(dot(Nw, Vw), 0), 2)
+              .mul(1.1)
+              .add(0.2),
+          )
+          .mul(U.uFill),
+      );
     sea = mix(
       waterGlow(Vw.negate(), cameraPosition.y),
       sea,
@@ -255,10 +265,13 @@ const deckY = curve([
   [38.35, 0.6],
 ]);
 const keelY = curve([
-  [-38.35, -0.9],
-  [-37, -1.7],
-  [-33, -2.7],
-  [-27, -4.6],
+  [-38.35, -4.22],
+  [-37.3, -4.6],
+  [-36.4, -4.8],
+  [-34.9, -5.02],
+  [-33, -5.18],
+  [-30, -5.35],
+  [-27, -5.5],
   [-20, -6],
   [-10, -6.25],
   [26, -6.25],
@@ -269,12 +282,17 @@ const keelY = curve([
   [37.8, -1.8],
   [38.35, 0.4],
 ]);
-/* half section from deck edge to keel: a narrow deck, sloping shoulders, a crease and a full flank */
-function section(x) {
+/* the last few metres: the rudder's window opens aft of RUDDER_WELL, between the casing above (down to YC) and
+   the heel below (up to YH), and the body narrows to a web as it reaches it */
+const RUDDER_WELL = -33.4,
+  YC = -0.56,
+  YH = -4.12;
+/* half section from deck edge to keel, as [half width, how far down]: a narrow deck, sloping shoulders, a crease
+   and a full flank, which fills out into a deeper shape towards the stern */
+function profile(x) {
   const w = hullHalf(x),
     dw = Math.min(deckHalf(x), w),
-    top = deckY(x),
-    D = Math.max(0.02, top - keelY(x));
+    aft = smooth(-24, -32, x);
   return [
     [dw, 0],
     [lerp(dw, w, 0.42), 0.035],
@@ -282,12 +300,29 @@ function section(x) {
     [lerp(dw, w, 0.93), 0.15],
     [w * 0.995, 0.23],
     [w, 0.33],
-    [w * 0.95, 0.49],
-    [w * 0.79, 0.66],
-    [w * 0.54, 0.83],
-    [w * 0.2, 0.965],
+    [w * lerp(0.95, 0.98, aft), 0.49],
+    [w * lerp(0.79, 0.9, aft), 0.66],
+    [w * lerp(0.54, 0.76, aft), 0.83],
+    [w * lerp(0.2, 0.46, aft), 0.965],
     [0, 1],
-  ].map(([z, f]) => [z, top - D * f]);
+  ];
+}
+/* half width at any depth f of a profile */
+function across(p, f) {
+  let k = 0;
+  while (k < p.length - 2 && f > p[k + 1][1]) k++;
+  return lerp(p[k][0], p[k + 1][0], clamp((f - p[k][1]) / (p[k + 1][1] - p[k][1]), 0, 1));
+}
+/* the section itself at the depths asked for, narrowed to the web where the window is */
+function section(x, depths) {
+  const p = profile(x),
+    top = deckY(x),
+    D = Math.max(0.02, top - keelY(x)),
+    web = 0.74 * smooth(-28.8, RUDDER_WELL, x);
+  return (depths || p.map((q) => q[1])).map((f) => {
+    const y = top - D * f;
+    return [across(p, f) * (1 - web * smooth(YC + 0.05, YC - 0.3, y) * smooth(YH - 0.05, YH + 0.3, y)), y];
+  });
 }
 function sideZ(x, y) {
   /* where the skin is at a given height */
@@ -355,33 +390,96 @@ function bake(root) {
 
 (function hull() {
   const NS = 190,
-    rows = [],
-    deckRows = [];
-  for (let i = 0; i <= NS; i++) {
     /* stations crowd toward both ends so the rounded bow stays smooth */
-    const x = -HL * Math.cos((Math.PI * i) / NS) * 0.6 + (-HL + (2 * HL * i) / NS) * 0.4;
-    const half = section(x);
-    half.splice(3, 0, half[3]); /* doubled point keeps the crease sharp */
-    const ring = half
-      .map((q) => [x, q[1], q[0]])
-      .concat(
-        half
-          .slice(0, -1)
-          .reverse()
-          .map((q) => [x, q[1], -q[0]]),
+    xs = Array.from(
+      { length: NS + 1 },
+      (_, i) => -HL * Math.cos((Math.PI * i) / NS) * 0.6 + (-HL + (2 * HL * i) / NS) * 0.4,
+    ),
+    /* the after end is drawn at many more depths, to carry the step into the web */
+    FINE = [
+      ...new Set([...profile(0).map((q) => q[1]), ...Array.from({ length: 41 }, (_, i) => i / 40)]),
+    ].sort((a, b) => a - b),
+    mirrored = (x, half) =>
+      half
+        .map((q) => [x, q[1], q[0]])
+        .concat(
+          half
+            .slice(0, -1)
+            .reverse()
+            .map((q) => [x, q[1], -q[0]]),
+        );
+  const afterBody = [RUDDER_WELL, ...xs.filter((x) => x > RUDDER_WELL && x < -24), -24];
+  strip(
+    afterBody.map((x) => mirrored(x, section(x, FINE))),
+    M.hull,
+  );
+  strip(
+    [-24, ...xs.filter((x) => x > -24)].map((x) => {
+      const half = section(x);
+      half.splice(3, 0, half[3]); /* doubled point keeps the crease sharp */
+      return mirrored(x, half);
+    }),
+    M.hull,
+  );
+  /* the after face of the web */
+  strip(
+    section(RUDDER_WELL, FINE).map((q) => [
+      [RUDDER_WELL, q[1], q[0]],
+      [RUDDER_WELL, q[1], -q[0]],
+    ]),
+    M.hull,
+  );
+  /* the casing over the rudder, flat underneath */
+  strip(
+    [...xs.filter((x) => x < RUDDER_WELL), RUDDER_WELL].map((x) => {
+      const p = profile(x),
+        top = deckY(x),
+        D = top - keelY(x),
+        low = (top - YC) / D,
+        side = Array.from({ length: 17 }, (_, j) => {
+          const f = (low * j) / 16;
+          return [x, top - D * f, across(p, f)];
+        }),
+        w = side[16][2];
+      return side.concat(
+        [
+          [x, YC, w],
+          [x, YC, 0],
+          [x, YC, -w],
+        ],
+        side.map((q) => [q[0], q[1], -q[2]]).reverse(),
       );
-    rows.push(ring);
-    const w = half[0][0],
+    }),
+    M.hull,
+  );
+  /* and the heel under it, flat on top */
+  strip(
+    [-38.2, ...xs.filter((x) => x > -38.2 && x < RUDDER_WELL), RUDDER_WELL].map((x) => {
+      const p = profile(x),
+        top = deckY(x),
+        D = top - keelY(x),
+        high = (top - YH) / D,
+        side = Array.from({ length: 13 }, (_, j) => {
+          const f = lerp(high, 1, j / 12);
+          return [x, top - D * f, across(p, f)];
+        }),
+        w = side[0][2],
+        other = side.map((q) => [q[0], q[1], -q[2]]).reverse();
+      return [[x, YH, -w], [x, YH, 0], [x, YH, w], ...side, ...other];
+    }),
+    M.hull,
+  );
+  const deckRows = xs.map((x) => {
+    const w = deckHalf(x) < hullHalf(x) ? deckHalf(x) : hullHalf(x),
       y = deckY(x);
-    deckRows.push([
+    return [
       [x, y + 0.02, w],
       [x, y + 0.07, w * 0.5],
       [x, y + 0.08, 0],
       [x, y + 0.07, -w * 0.5],
       [x, y + 0.02, -w],
-    ]);
-  }
-  strip(rows, M.hull);
+    ];
+  });
   strip(deckRows, M.deck);
   for (let x = -34; x <= 34; x += 2.4)
     add(new THREE.BoxGeometry(0.035, 0.012, deckHalf(x) * 1.9), M.dark, x, deckY(x) + 0.082, 0);
@@ -514,57 +612,104 @@ function opening(x, y, w, h, s, m) {
     boat.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wire));
   });
 })();
-/* the stern, laid out as in the CAD model: on each side a fixed fin at shaft height ahead of the screw, and
-   on the centreline a skeg that carries the moving planes (built with the other moving parts) and the rudder */
-const STERN_Y = -3.32;
-/* a streamlined plate: point(u, c, face) gives a spot u of the way across, c of the way back, on either face */
-function finPlate(point, m, parent) {
-  const NU = 12,
-    NC = 14,
-    rows = Array.from({ length: NU + 1 }, (_, i) =>
-      Array.from({ length: NC * 2 + 1 }, (_, j) =>
-        point(i / NU, (j <= NC ? j : NC * 2 - j) / NC, j <= NC ? 1 : -1),
-      ),
-    );
-  return strip(rows, m, parent);
-}
-/* half thickness from the leading edge to the trailing one */
-const section2 = (c) => 2.6 * Math.sqrt(c) * (1 - c);
-[-1, 1].forEach((s) =>
-  finPlate((u, c, face) => {
-    const x = lerp(lerp(-27.5, -30.6, u) - 0.5 * Math.max(0, u - 0.8), -31.95 + 0.1 * u * u * u, c),
-      root = Math.max(0.1, sideZ(x, STERN_Y) - 0.08),
-      y = STERN_Y + clamp((x + 31.9) / 3.5, 0, 1) * 0.14;
-    return [x, y + face * 0.13 * (1 - 0.75 * u) * section2(c), s * lerp(root, 3.15, u)];
-  }, M.fin),
-);
-{
-  const rows = Array.from({ length: 17 }, (_, i) => {
-    const x = lerp(-35.75, -30.3, i / 16),
-      top = keelY(x) + 0.25;
-    return { x, top, low: Math.min(top, -3.5), w: lerp(0.09, 0.17, i / 16) };
+/* the stern, measured from the CAD model: the rudder framed between casing and heel, thick fixed fins ahead of
+   the screws, and the moving planes behind them (built with the other moving parts) */
+const STERN_Y = -2.35;
+/* thickness from the rounded leading edge (c 0) to the trailing one (c 1), as a share of the thickest */
+const foil = (c, nose = 0.12) => (c < nose ? Math.sqrt(1 - (1 - c / nose) ** 2) : (1 - c) / (1 - nose));
+/* a solid fin, closed all round: at(u, c) gives the point in the middle of it, u along its span and c from its
+   leading edge aft, and the half thickness there, which runs along the given axis */
+function slab(at, axis, m, parent) {
+  const NU = 10,
+    NC = 20,
+    pos = [],
+    idx = [],
+    loop = [];
+  for (let j = 0; j <= NC; j++) loop.push([(j / NC) ** 1.7, 1]);
+  for (let j = NC; j >= 0; j--) loop.push([(j / NC) ** 1.7, -1]);
+  const n = loop.length,
+    ring = (u) =>
+      loop.map(([c, face]) => {
+        const [p, half] = at(u, c);
+        p[axis] += face * half;
+        return p;
+      });
+  for (let i = 0; i <= NU; i++) ring(i / NU).forEach((p) => pos.push(...p));
+  for (let i = 0; i < NU; i++)
+    for (let j = 0; j < n; j++) {
+      const a = i * n + j,
+        b = i * n + ((j + 1) % n);
+      idx.push(a, b, a + n, b, b + n, a + n);
+    }
+  [0, 1].forEach((u) => {
+    const from = pos.length / 3;
+    ring(u).forEach((p) => pos.push(...p));
+    for (let j = 1; j < n - 1; j++) idx.push(from, from + j + (u ? 0 : 1), from + j + (u ? 1 : 0));
   });
-  [-1, 1].forEach((s) =>
+  let volume = 0;
+  for (let i = 0; i < idx.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => pos.slice(idx[i + k] * 3, idx[i + k] * 3 + 3));
+    volume +=
+      a[0] * (b[1] * c[2] - b[2] * c[1]) +
+      a[1] * (b[2] * c[0] - b[0] * c[2]) +
+      a[2] * (b[0] * c[1] - b[1] * c[0]);
+  }
+  if (volume < 0) for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+  return mesh(pos, idx, m, parent);
+}
+/* the fixed fins, swept back to a square trailing edge */
+[-1, 1].forEach((s) =>
+  slab(
+    (u, c) => {
+      const x = lerp(lerp(-25.8, -28.2, u), -30.3, c),
+        root = Math.max(0.1, sideZ(x, STERN_Y) - 0.14);
+      return [[x, STERN_Y, s * lerp(root, 3.99, u)], lerp(0.25, 0.11, u) * Math.max(0.14, foil(c, 0.16))];
+    },
+    1,
+    M.fin,
+  ),
+);
+/* the rudder, full bellied and round nosed, on its stock in the window: seams mark where its plates lap */
+const bellied = (c) => (c < 0.22 ? Math.sqrt(1 - (1 - c / 0.22) ** 2) : Math.cos(((c - 0.22) / 0.78) * 1.5));
+const rudderAft = (u) => -38.15 + 0.75 * Math.abs(2 * u - 1) ** 5;
+slab(
+  (u, c) => [[lerp(-34.3, rudderAft(u), c), lerp(-4.02, -0.66, u), 0], 0.34 * Math.max(0.06, bellied(c))],
+  2,
+  M.hull,
+);
+/* each seam lies just proud of the curve, along (two of them) and down the side */
+[-1, 1].forEach((s) => {
+  const skin = (c, y) => [lerp(-34.3, rudderAft((y + 4.02) / 3.36), c), y, s * (0.34 * bellied(c) + 0.008)],
+    along = Array.from({ length: 17 }, (_, i) => 0.03 + (0.9 * i) / 16);
+  [-3.15, -1.55].forEach((y) =>
     strip(
-      rows.map((r) => [
-        [r.x, r.top, s * r.w],
-        [r.x, r.low, s * r.w],
-      ]),
+      along.map((c) => [skin(c, y + 0.03), skin(c, y - 0.03)]),
       M.fin,
     ),
   );
   strip(
-    rows.map((r) => [
-      [r.x, r.low, -r.w],
-      [r.x, r.low, r.w],
-    ]),
+    Array.from({ length: 13 }, (_, i) => {
+      const y = lerp(-3.9, -0.8, i / 12);
+      return [skin(0.3, y), skin(0.316, y)];
+    }),
     M.fin,
   );
-}
-finPlate((u, c, face) => {
-  const aft = -38.15 + 0.8 * Math.pow(1 - u, 4);
-  return [lerp(-35.8, aft, c), lerp(-3.55, -0.85, u), face * 0.12 * section2(c)];
-}, M.fin);
+});
+add(new THREE.CylinderGeometry(0.13, 0.13, 3.62, 16), M.screw, -34.66, -2.34, 0);
+/* rows of flooding slots along the casing aft */
+[-1, 1].forEach((s) => {
+  for (let x = -36; x <= -30; x += 0.8) opening(x, deckY(x) - 0.55, 0.45, 0.13, s);
+});
+/* the boss the stern planes turn in, and the shoe under the heel */
+add(new THREE.SphereGeometry(1, 24, 16), M.hull, -32.6, STERN_Y, 0).scale.set(1.0, 0.24, 0.62);
+slab(
+  (u, c) => {
+    const x = lerp(lerp(-32.3, -31.75, u), lerp(-34.1, -34.95, u), c);
+    return [[x, lerp(-5.87, keelY(x) + 0.12, u), 0], 0.08 * Math.max(0.3, foil(c, 0.1))];
+  },
+  2,
+  M.fin,
+);
 
 /* the tower: a long fairing with a rounded upright front, a straight sloping tail
    and a raised bridge between two flat-topped gun turrets */

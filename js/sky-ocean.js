@@ -69,6 +69,7 @@ const U = {
   uUnder: num(0),
   uLight: num(1),
   uEye: num(1),
+  uFill: num(0) /* a soft lamp beside the watcher, for looking over the stern */,
   uMurk: num(0.016),
   uTop: num(1),
   uMast: num(0),

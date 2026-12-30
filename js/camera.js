@@ -125,9 +125,9 @@ function updateCamera(dt) {
     const d = cam.sd * Math.max(1, Math.min(1.7, 1.1 / camera.aspect)),
       cp = Math.cos(cam.sp);
     wantP
-      .set(-34.5 + Math.cos(cam.sy) * cp * d, -3.2 + Math.sin(cam.sp) * d, Math.sin(cam.sy) * cp * d)
+      .set(-33.2 + Math.cos(cam.sy) * cp * d, -2.8 + Math.sin(cam.sp) * d, Math.sin(cam.sy) * cp * d)
       .applyMatrix4(boat.matrixWorld);
-    wantT.set(-35, -3.2, 0).applyMatrix4(boat.matrixWorld);
+    wantT.set(-33.4, -2.7, 0).applyMatrix4(boat.matrixWorld);
     wantP.y = Math.min(wantP.y, waveHeight(wantP.x, wantP.z) - 1);
   } else if (free) {
     /* one unbroken sweep from deep below, through the surface, to high above: distance and aim change smoothly
@@ -197,6 +197,7 @@ function updateCamera(dt) {
   camera.position.copy(cam.pos);
   camera.lookAt(cam.target);
   $("scope").classList.toggle("on", s === "Periscope" && cam.blend > 0.93);
+  U.uFill.value = s === "Screws" ? cam.blend : 0;
   readLens();
   U.uEye.value =
     (1 + Math.max(0, -cam.pos.y) * 0.032) * (1 + (1 - dayness) * 1.6); /* eyes adjust to depth and to night */
