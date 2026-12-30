@@ -38,7 +38,7 @@ function frame(now) {
   seaT += dt * seaRate;
   seaWay += ((camUnder ? UNDER_WAY : 1) - seaWay) * ease;
   seaRun += speed * 0.514 * dt * seaWay;
-  stepWaves();
+  stepWaves(dt);
   stepSea(dt);
   updateSky();
 

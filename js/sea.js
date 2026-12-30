@@ -1,19 +1,53 @@
 "use strict";
 /* ---------- long swell (tile of 1024 m so the voyage never loses precision) ---------- */
 const TILE = 1024;
-const WAVES = [
+/* Three swells running together. These are the gentle ones used by the set weathers; in live weather they are
+   rebuilt from the forecast's swell height, period and direction. n and m are whole waves across the tile. */
+const SWELL_BASE = [
   [9, 4, 0.3],
   [14, -3, 0.17],
   [11, 15, 0.08],
-].map(([n, m, a]) => {
-  const kx = (TAU * n) / TILE,
-    kz = (TAU * m) / TILE,
-    k = Math.hypot(kx, kz);
-  return { kx, kz, a, w: Math.sqrt(9.8 * k), ph: 0 };
+]; /* about a metre from trough to crest */
+function fitWave(w) {
+  w.kx = (TAU * w.n) / TILE;
+  w.kz = (TAU * w.m) / TILE;
+  w.w = Math.sqrt(9.8 * Math.hypot(w.kx, w.kz));
+}
+const WAVES = SWELL_BASE.map(([n, m, a]) => {
+  const w = { n, m, a, ph: 0 };
+  fitWave(w);
+  return w;
 });
+/* what the three swells should be now. from: the compass bearing the swell comes from */
+function swellWanted() {
+  const live = state.weather === "Live" && LIVE.swell;
+  return SWELL_BASE.map(([n, m, a], i) => {
+    if (!live) return [n, m, a];
+    const rel = ((live.from - course + [0, -12, 14][i]) * Math.PI) / 180,
+      period = clamp(live.period, 5, 18) * [1, 0.87, 1.15][i],
+      long = 1.56 * period * period /* deep water wavelength */,
+      waves = TILE / long;
+    return [
+      Math.round(-Math.cos(rel) * waves),
+      Math.round(-Math.sin(rel) * waves),
+      Math.min(a * clamp(live.height, 0.1, 4), 0.02 * long) /* never steeper than a real swell */,
+    ];
+  });
+}
 const waveUniform = WAVES.map(() => new THREE.Vector4());
-function stepWaves() {
+function stepWaves(dt = 0) {
+  const want = swellWanted();
   WAVES.forEach((w, i) => {
+    /* a swell that changes its length or direction dies away first, then builds again, so nothing jumps */
+    const [n, m, a] = want[i],
+      turning = n !== w.n || m !== w.m,
+      aim = turning ? 0 : a;
+    w.a += clamp(aim - w.a, -0.12 * dt, 0.12 * dt);
+    if (turning && w.a < 0.002) {
+      w.n = n;
+      w.m = m;
+      fitWave(w);
+    }
     w.ph = (w.w * seaT - w.kx * (seaRun % TILE)) % TAU;
     waveUniform[i].set(w.kx, w.kz, w.a, w.ph);
   });

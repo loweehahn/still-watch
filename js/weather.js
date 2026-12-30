@@ -103,6 +103,14 @@ const SKY = {
   96: "thunderstorm with hail",
   99: "thunderstorm with hail",
 };
+/* the forecast's swell, or null inland */
+function swellReport(c) {
+  if (!c) return null;
+  const height = c.swell_wave_height,
+    period = c.swell_wave_period,
+    from = c.swell_wave_direction;
+  return [height, period, from].every(Number.isFinite) && period > 0 ? { height, period, from } : null;
+}
 function toScene(now, waves) {
   const code = now.weather_code,
     u = now.wind_speed_10m || 0,
@@ -153,14 +161,17 @@ async function goLive() {
           q +
           "&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m&daily=sunrise,sunset&wind_speed_unit=ms&timeformat=unixtime&timezone=auto&forecast_days=1",
       ),
-      getJSON("https://marine-api.open-meteo.com/v1/marine?" + q + "&current=wave_height").catch(
-        () => null,
-      ) /* inland has no waves */,
+      getJSON(
+        "https://marine-api.open-meteo.com/v1/marine?" +
+          q +
+          "&current=wave_height,swell_wave_height,swell_wave_period,swell_wave_direction",
+      ).catch(() => null) /* inland has no waves */,
     ]);
     if (seq !== met.seq || state.weather !== "Live") return;
     const now = air.current,
       waves = sea && sea.current ? sea.current.wave_height : null;
     Object.assign(LIVE, toScene(now, waves));
+    LIVE.swell = swellReport(sea && sea.current);
     const rise = air.daily && air.daily.sunrise && air.daily.sunrise[0],
       set = air.daily && air.daily.sunset && air.daily.sunset[0];
     if (rise && set) Object.assign(daylight, { rise: localHour(rise), set: localHour(set) });
@@ -183,6 +194,9 @@ async function goLive() {
         "\u00b0C, " +
         words +
         (typeof waves === "number" ? ", waves " + waves.toFixed(1) + " m" : "") +
+        (LIVE.swell
+          ? ", swell " + LIVE.swell.height.toFixed(1) + " m every " + Math.round(LIVE.swell.period) + " s"
+          : "") +
         (rise && set ? ". Sunrise " + clock(daylight.rise) + ", sunset " + clock(daylight.set) : "") +
         ". Read at " +
         clock(nowHour()) +
