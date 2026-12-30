@@ -938,7 +938,7 @@ function mast(x, z, base, top, r, m) {
   [3.55, 5.6, 7.8],
 ].forEach(([x, neck, top], i) => {
   mount = i ? hoist.attack : hoist.night; /* two periscopes */
-  mast(x, 0, FLOOR, neck, 0.135, M.tower);
+  mast(x, 0, FLOOR - 1.2, neck, 0.135, M.tower); /* long enough to stay seated when run right up */
   mast(x, 0, neck, top, 0.065, M.rail);
   mast(x, 0, top, top + 0.3, 0.045);
   add(new THREE.SphereGeometry(0.06, 10, 8), M.dark, x, YT + top + 0.32, 0, mount);

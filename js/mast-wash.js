@@ -23,7 +23,7 @@ const mastWash = (function () {
   } = TSL;
   const masts = [
     { g: hoist.attack, x: 3.55, z: 0, top: 8.1, r: 0.07, size: 1 },
-    { g: hoist.night, x: 1.89, z: 0, top: 7.3, r: 0.07, size: 1 },
+    { g: hoist.night, x: 1.89, z: 0, top: 7.36, r: 0.07, size: 1 },
     { g: hoist.snorkel, x: 1.55, z: 0.95, top: 6.05, r: 0.4, size: 1.7 },
     { g: hoist.aerials, x: 0.8, z: -0.92, top: 4.69, r: 0.06, size: 0.7 },
   ];

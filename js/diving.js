@@ -239,7 +239,7 @@ function stepDive(dt) {
       (state.dive !== "Set depth" && Math.abs(sub.d - PERISCOPE) < 1.2));
   /* the Periscope view raises the one it looks through */
   slide(hoist.attack, looking || (cam.shot === "Periscope" && scopeUp()) ? 0 : -5.1, 1.1);
-  slide(hoist.night, looking ? 0 : -4.4, 1.1);
+  slide(hoist.night, looking ? 1 : -4.4, 1.1); /* run well up, to clear the swell */
   slide(
     hoist.snorkel,
     sub.snort > 0 || (state.snort && state.dive === "Periscope depth" && Math.abs(sub.d - PERISCOPE) < 1.6)
