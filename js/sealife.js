@@ -72,7 +72,7 @@ const sealife = (function () {
 
   function whale() {
     const g = new THREE.Group(),
-      back = C(0x243038),
+      back = C(0x4a5b66),
       pale = C(0xaab4b4);
     const geo = shape((loft, blade) => {
       loft(
@@ -144,7 +144,7 @@ const sealife = (function () {
 
   function shark() {
     const g = new THREE.Group(),
-      back = C(0x4d5a62),
+      back = C(0xa7b4ba),
       pale = C(0xd8dcd8);
     const geo = shape((loft, blade) => {
       loft(
@@ -160,15 +160,18 @@ const sealife = (function () {
         back,
         pale,
       );
-      blade(
-        [
-          [0.55, 0.34],
-          [-0.15, 1.05],
-          [-0.35, 1],
-          [-0.3, 0.32],
-        ],
-        (x, y) => [x, y, 0],
-        back,
+      /* a tall fin with some thickness, so that it shows from any side */
+      [-1, 1].forEach((s) =>
+        blade(
+          [
+            [0.7, 0.3],
+            [-0.1, 1.3],
+            [-0.4, 1.28],
+            [-0.45, 0.28],
+          ],
+          (x, y) => [x, y, s * 0.11 * (1.35 - y)],
+          back,
+        ),
       );
       [-1, 1].forEach((s) =>
         blade(
@@ -213,9 +216,9 @@ const sealife = (function () {
 
   function turtle() {
     const g = new THREE.Group(),
-      shell = C(0x4c5230),
-      plate = C(0x77683a),
-      soft = C(0x7d8a68),
+      shell = C(0x7d7a3a),
+      plate = C(0xb39a52),
+      soft = C(0xa9b888),
       under = C(0xa49c72);
     body(
       shape((loft) => {
@@ -308,9 +311,9 @@ const sealife = (function () {
     return a;
   };
   const animals = [
-    make("whale", whale(), { life: 56, head: 6, wave: 0.35, first: 40, every: [150, 320], scale: 1 }),
-    make("shark", shark(), { life: 48, head: 1.6, wave: 1.7, first: 75, every: [110, 260], scale: 1.15 }),
-    make("turtle", turtle(), { life: 40, first: 25, every: [70, 180], scale: 1.1 }),
+    make("whale", whale(), { life: 56, head: 6, wave: 0.35, first: 14, every: [150, 320], scale: 1.2 }),
+    make("shark", shark(), { life: 48, head: 1.6, wave: 1.7, first: 26, every: [110, 260], scale: 1.8 }),
+    make("turtle", turtle(), { life: 40, first: 6, every: [70, 180], scale: 2.1 }),
   ];
   animals.forEach((a) => {
     a.g.scale.setScalar(a.scale);
@@ -325,17 +328,18 @@ const sealife = (function () {
   function visit(a) {
     a.t = 0;
     a.deep = sub.d >= 17.5;
-    a.side = Math.random() < 0.5 ? -1 : 1;
+    /* on whichever side the watcher is looking from */
+    a.side = camera.position.z < 0 ? -1 : 1;
     a.seed = rand(0, TAU);
     if (a.name === "whale") {
-      a.x = rand(-35, -5);
-      a.z = a.side * rand(26, 40);
+      a.x = rand(-30, -12);
+      a.z = a.side * rand(20, 27);
     } else if (a.name === "shark") {
-      a.x = rand(-10, 20);
-      a.z = a.side * rand(14, 22);
+      a.x = rand(-6, 14);
+      a.z = a.side * rand(13, 17);
     } else {
-      a.x = rand(30, 45);
-      a.z = a.side * rand(9, 15);
+      a.x = rand(8, 22);
+      a.z = a.side * rand(9, 13);
     }
     a.blown = 0;
     const where = a.side < 0 ? "port" : "starboard";
@@ -353,26 +357,47 @@ const sealife = (function () {
       a.x += 1.1 * dt;
       x = a.x;
       z = a.z + Math.sin(t * 0.07 + a.seed) * 4;
-      /* up for two breaths, then down again */
-      const up = Math.max(0, Math.sin(clamp((t - 8) / 14, 0, 1) * Math.PI));
-      const again = Math.max(0, Math.sin(clamp((t - 26) / 14, 0, 1) * Math.PI));
-      y = a.deep ? 2 + Math.sin(t * 0.12 + a.seed) * 2 : lerp(-7, -1.1, Math.max(up, again));
+      /* mostly awash, rolling its back clear and settling again */
+      y = a.deep ? 2 + Math.sin(t * 0.12 + a.seed) * 2 : -0.75 + Math.sin(t * 0.55 + a.seed) * 0.6;
     } else if (a.name === "shark") {
       const turn = t * 0.17 + a.seed;
-      x = a.x + Math.cos(turn) * 15;
-      z = a.z + Math.sin(turn) * 7 * a.side;
-      y = a.deep ? Math.sin(t * 0.2 + a.seed) * 2.5 : -0.75 + Math.sin(t * 0.21 + a.seed) * 0.3;
+      x = a.x + Math.cos(turn) * 12;
+      z = a.z + Math.sin(turn) * 4 * a.side;
+      y = a.deep ? Math.sin(t * 0.2 + a.seed) * 2.5 : -0.28 + Math.sin(t * 0.21 + a.seed) * 0.15;
     } else {
       /* the boat overtakes it */
       a.x -= (0.35 + Math.min(speed, 8) * 0.22) * dt;
       x = a.x;
       z = a.z + Math.sin(t * 0.13 + a.seed) * 1.5;
-      y = a.deep ? Math.sin(t * 0.3 + a.seed) : -0.45 + Math.sin(t * 0.5 + a.seed) * 0.2;
+      y = a.deep ? Math.sin(t * 0.3 + a.seed) : -0.15 + Math.sin(t * 0.5 + a.seed) * 0.15;
     }
     const level = a.deep ? boat.position.y : waveHeight(x, z);
     y = level + lerp(-18, y, here);
     if (a.deep) y = Math.min(y, -3); /* never out into the air */
     a.g.position.set(x, y, z);
+  }
+
+  /* broken water where one cuts the surface, which is what catches the eye; and the whale's blow */
+  const WAKE = {
+    whale: [4, 14],
+    shark: [0.3, 9],
+    turtle: [0.8, 6],
+  }; /* how far ahead of its middle, how often */
+  function disturb(a, dt) {
+    const [ahead, rate] = WAKE[a.name],
+      yaw = a.g.rotation.y;
+    for (let n = dt * rate + Math.random(); n >= 1; n--) {
+      const x = a.g.position.x + Math.cos(yaw) * ahead + rand(-0.7, 0.7),
+        z = a.g.position.z - Math.sin(yaw) * ahead + rand(-0.7, 0.7);
+      tmpP.set(x, waveHeight(x, z) + 0.1, z);
+      sheets.emit(tmpP, tmpV.set(rand(-0.6, 0.6), rand(0.4, 1.4), rand(-0.6, 0.6)), rand(0.4, 0.9), 0.7);
+    }
+    if (a.name !== "whale" || a.t < 8 + a.blown * 7) return;
+    a.blown++;
+    const nose = V3(4.6, 1.1, 0).applyMatrix4(a.g.matrixWorld);
+    tmpP.set(nose.x, Math.max(nose.y, waveHeight(nose.x, nose.z)) + 0.3, nose.z);
+    for (let n = 0; n < 260; n++)
+      mist.emit(tmpP, tmpV.set(rand(-0.8, 0.8), rand(3, 9), rand(-0.8, 0.8)), rand(0.9, 2.4), 1.4);
   }
 
   function step(dt) {
@@ -416,16 +441,7 @@ const sealife = (function () {
           f.pivot.rotation.x = -f.s * beat * (f.fore ? 0.5 : 0.2);
           f.pivot.rotation.y = f.s * beat * 0.2;
         });
-      /* the blow, each time the whale's head comes to the top */
-      if (a.name === "whale" && !a.deep)
-        [15, 33].forEach((at, i) => {
-          if (a.blown > i || a.t < at) return;
-          a.blown = i + 1;
-          const nose = V3(4.6, 1.1, 0).applyMatrix4(a.g.matrixWorld);
-          tmpP.set(nose.x, Math.max(nose.y, waveHeight(nose.x, nose.z)) + 0.3, nose.z);
-          for (let n = 0; n < 140; n++)
-            mist.emit(tmpP, tmpV.set(rand(-0.6, 0.6), rand(2.5, 7), rand(-0.6, 0.6)), rand(0.8, 2.2));
-        });
+      if (!a.deep && a.t > 5 && a.t < a.life - 5) disturb(a, dt);
     });
   }
   return { step, animals, visit };
