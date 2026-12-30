@@ -10,7 +10,21 @@ boat.updateMatrixWorld();
 const ride = { p: [0, 0, 0], v: [0, 0, 0] };
 const tmpP = V3(0, 0, 0),
   tmpV = V3(0, 0, 0);
+/* Calm sailing looks much the same at 30 frames a second, and the machine runs far cooler. While the watcher
+   is dragging, zooming or has just clicked, she is drawn at the screen's own rate. */
+const CALM_GAP = 1000 / 30 - 4; /* a little under, so that a 60 or 120 Hz screen lands on 30 */
+let briskUntil = 0;
+const quicken = () => {
+  briskUntil = performance.now() + 1500;
+};
+addEventListener("pointerdown", quicken, true);
+addEventListener("pointermove", (e) => e.buttons && quicken(), true);
+addEventListener("wheel", quicken, { capture: true, passive: true });
 function frame(now) {
+  if (now > briskUntil && now - last < CALM_GAP) {
+    raf = requestAnimationFrame(frame);
+    return;
+  }
   const dt = clamp((now - last) / 1000, 0, 0.05);
   last = now;
   T += dt;
