@@ -196,7 +196,9 @@ async function goLive() {
         (typeof waves === "number" ? ", waves " + waves.toFixed(1) + " m" : "") +
         (LIVE.swell
           ? ", swell " + LIVE.swell.height.toFixed(1) + " m every " + Math.round(LIVE.swell.period) + " s"
-          : "") +
+          : ", no sea data here, swell about " +
+            swellGuess(LIVE.wind, LIVE.rain).toFixed(1) +
+            " m from wind and rain") +
         (rise && set ? ". Sunrise " + clock(daylight.rise) + ", sunset " + clock(daylight.set) : "") +
         ". Read at " +
         clock(nowHour()) +

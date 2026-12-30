@@ -18,11 +18,17 @@ const WAVES = SWELL_BASE.map(([n, m, a]) => {
   fitWave(w);
   return w;
 });
+/* Where the forecast has no sea data (inland, or too sheltered for it), a height in metres made up from the
+   live wind (0 to 1) and rain (0 to 1). Real swell comes from distant storms: this is for the look of it. */
+const swellGuess = (wind, rain) => 0.35 + 1.6 * wind + 0.5 * rain;
 /* what the three swells should be now. from: the compass bearing the swell comes from */
 function swellWanted() {
   const live = state.weather === "Live" && LIVE.swell;
   return SWELL_BASE.map(([n, m, a], i) => {
-    if (!live) return [n, m, a];
+    if (!live) {
+      const guess = state.weather === "Live" && LIVE.swell === null;
+      return [n, m, guess ? a * swellGuess(LIVE.wind, LIVE.rain) : a];
+    }
     const rel = ((live.from - course + [0, -12, 14][i]) * Math.PI) / 180,
       period = clamp(live.period, 5, 18) * [1, 0.87, 1.15][i],
       long = 1.56 * period * period /* deep water wavelength */,
