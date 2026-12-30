@@ -285,15 +285,18 @@ const sealife = (function () {
     return { g, fins };
   }
 
-  /* bends the spine: up and down for a whale, side to side for a shark */
-  function wave(a, axis, amp, phase) {
+  /* bends the spine: a beat that grows from the root of the tail to its tip, up and down for a whale and side
+     to side for a shark, with an arch over the whole back when it rolls to dive */
+  function wave(a, axis, amp, phase, arch = 0) {
     const at = a.geo.attributes.position,
       p = at.array,
       base = a.base;
     const offset = axis === "y" ? 1 : 2;
     for (let i = 0; i < p.length; i += 3) {
-      const tail = Math.max(0, 1 - base[i] / a.head);
-      p[i + offset] = base[i + offset] + Math.sin(phase + base[i] * a.wave) * amp * tail * tail;
+      const x = base[i],
+        tail = clamp((a.root - x) / (a.root - a.tip), 0, 1.15);
+      p[i + offset] = base[i + offset] + Math.sin(phase + x * a.wave) * amp * tail * tail;
+      if (arch) p[i + 1] -= arch * (x / 8) * (x / 8);
     }
     at.needsUpdate = true;
   }
@@ -311,8 +314,24 @@ const sealife = (function () {
     return a;
   };
   const animals = [
-    make("whale", whale(), { life: 56, head: 6, wave: 0.35, first: 14, every: [150, 320], scale: 1.2 }),
-    make("shark", shark(), { life: 48, head: 1.6, wave: 1.7, first: 26, every: [110, 260], scale: 1.8 }),
+    make("whale", whale(), {
+      life: 56,
+      root: 2,
+      tip: -8,
+      wave: 0.22,
+      first: 14,
+      every: [150, 320],
+      scale: 1.2,
+    }),
+    make("shark", shark(), {
+      life: 48,
+      root: 0.8,
+      tip: -2.45,
+      wave: 1.2,
+      first: 26,
+      every: [110, 260],
+      scale: 1.8,
+    }),
     make("turtle", turtle(), { life: 40, first: 6, every: [70, 180], scale: 2.1 }),
   ];
   animals.forEach((a) => {
@@ -325,6 +344,39 @@ const sealife = (function () {
     shark: "A shark's fin off the ",
     turtle: "A turtle paddling past to ",
   };
+  /* how a whale moves past the boat: its own two metres a second or so, less the boat's */
+  const WHALE_PACE = 2.2,
+    drift = () => clamp(WHALE_PACE - speed * 0.514, -3, WHALE_PACE);
+  /* a turtle only paddles along, so the boat goes by it at very nearly her own speed */
+  const TURTLE_PACE = 0.7,
+    turtleDrift = () => TURTLE_PACE - speed * 0.514;
+  /* three breaths, then the dive: when each begins, in seconds into the visit */
+  const BREATHS = [8, 19, 30],
+    DIVE = 40;
+  /* where its back is in the cycle: depth of its middle, nose up or down, and the arch as it rolls under */
+  function roll(t) {
+    let y = -2.6,
+      pitch = 0,
+      arch = 0;
+    BREATHS.forEach((from) => {
+      const s = (t - from) / 7;
+      if (s <= 0 || s >= 1) return;
+      const up = Math.sin(Math.PI * s);
+      y += 1.9 * up * up;
+      pitch = 0.1 * Math.sin(TAU * s) * up;
+      const late = Math.sin(Math.PI * clamp((s - 0.35) / 0.65, 0, 1));
+      arch = 0.55 * late * late;
+    });
+    const s = (t - DIVE) / 10;
+    if (s > 0) {
+      /* head down, flukes up and over, and away */
+      const up = Math.sin(Math.PI * clamp(s / 0.6, 0, 1));
+      y += 1.6 * up * up - 10 * smooth(0.6, 1.3, s);
+      pitch = -0.66 * smooth(0.08, 0.6, s);
+    }
+    return { y, pitch, arch };
+  }
+
   function visit(a) {
     a.t = 0;
     a.deep = sub.d >= 17.5;
@@ -332,13 +384,15 @@ const sealife = (function () {
     a.side = camera.position.z < 0 ? -1 : 1;
     a.seed = rand(0, TAU);
     if (a.name === "whale") {
-      a.x = rand(-30, -12);
+      /* far enough ahead (or astern, if she lies stopped) to be abeam half-way through the visit */
+      a.x = -drift() * (a.life / 2) + rand(-12, 4);
       a.z = a.side * rand(20, 27);
     } else if (a.name === "shark") {
       a.x = rand(-6, 14);
       a.z = a.side * rand(13, 17);
     } else {
-      a.x = rand(8, 22);
+      /* ahead by enough to be abeam a third of the way into the visit */
+      a.x = -turtleDrift() * 14 + rand(-6, 6);
       a.z = a.side * rand(9, 13);
     }
     a.blown = 0;
@@ -354,19 +408,17 @@ const sealife = (function () {
     const here = smooth(0, 7, t) * smooth(0, 7, a.life - t);
     let x, y, z;
     if (a.name === "whale") {
-      a.x += 1.1 * dt;
+      a.x += drift() * dt;
       x = a.x;
-      z = a.z + Math.sin(t * 0.07 + a.seed) * 4;
-      /* mostly awash, rolling its back clear and settling again */
-      y = a.deep ? 2 + Math.sin(t * 0.12 + a.seed) * 2 : -0.75 + Math.sin(t * 0.55 + a.seed) * 0.6;
+      z = a.z + Math.sin(t * 0.07 + a.seed) * 2;
+      y = a.deep ? 2 + Math.sin(t * 0.12 + a.seed) * 2 : roll(t).y;
     } else if (a.name === "shark") {
       const turn = t * 0.17 + a.seed;
       x = a.x + Math.cos(turn) * 12;
       z = a.z + Math.sin(turn) * 4 * a.side;
       y = a.deep ? Math.sin(t * 0.2 + a.seed) * 2.5 : -0.28 + Math.sin(t * 0.21 + a.seed) * 0.15;
     } else {
-      /* the boat overtakes it */
-      a.x -= (0.35 + Math.min(speed, 8) * 0.22) * dt;
+      a.x += turtleDrift() * dt;
       x = a.x;
       z = a.z + Math.sin(t * 0.13 + a.seed) * 1.5;
       y = a.deep ? Math.sin(t * 0.3 + a.seed) : -0.15 + Math.sin(t * 0.5 + a.seed) * 0.15;
@@ -379,23 +431,45 @@ const sealife = (function () {
 
   /* broken water where one cuts the surface, which is what catches the eye; and the whale's blow */
   const WAKE = {
-    whale: [4, 14],
     shark: [0.3, 9],
     turtle: [0.8, 6],
   }; /* how far ahead of its middle, how often */
+  function splash(x, z, lift, size) {
+    tmpP.set(x, waveHeight(x, z) + 0.1, z);
+    sheets.emit(tmpP, tmpV.set(rand(-0.6, 0.6), rand(0.2, lift), rand(-0.6, 0.6)), rand(0.4, 0.9), size);
+  }
   function disturb(a, dt) {
-    const [ahead, rate] = WAKE[a.name],
+    const p = a.g.position,
       yaw = a.g.rotation.y;
-    for (let n = dt * rate + Math.random(); n >= 1; n--) {
-      const x = a.g.position.x + Math.cos(yaw) * ahead + rand(-0.7, 0.7),
-        z = a.g.position.z - Math.sin(yaw) * ahead + rand(-0.7, 0.7);
-      tmpP.set(x, waveHeight(x, z) + 0.1, z);
-      sheets.emit(tmpP, tmpV.set(rand(-0.6, 0.6), rand(0.4, 1.4), rand(-0.6, 0.6)), rand(0.4, 0.9), 0.7);
+    if (a.name === "whale") return broach(a, dt);
+    const [ahead, rate] = WAKE[a.name];
+    for (let n = dt * rate + Math.random(); n >= 1; n--)
+      splash(
+        p.x + Math.cos(yaw) * ahead + rand(-0.7, 0.7),
+        p.z - Math.sin(yaw) * ahead + rand(-0.7, 0.7),
+        1.4,
+        0.7,
+      );
+  }
+  function broach(a, dt) {
+    a.g.updateMatrixWorld();
+    const above = (v) => v.applyMatrix4(a.g.matrixWorld),
+      clear = (v) => v.y - waveHeight(v.x, v.z);
+    /* water washing along its back while that is clear */
+    for (let n = dt * 16 + Math.random(); n >= 1; n--) {
+      const v = above(V3(rand(-3, 5), 1.4, rand(-1, 1)));
+      if (clear(v) > 0) splash(v.x, v.z, 0.9, 0.7);
     }
-    if (a.name !== "whale" || a.t < 8 + a.blown * 7) return;
+    /* and streaming from the flukes as they lift */
+    for (let n = dt * 30 + Math.random(); n >= 1; n--) {
+      const v = above(V3(-7.8, -0.4, rand(-2, 2)));
+      if (a.t > DIVE && clear(v) > 0.3)
+        sheets.emit(v, tmpV.set(rand(-0.2, 0.2), rand(-0.5, 0.2), rand(-0.2, 0.2)), rand(0.5, 0.9), 0.55);
+    }
+    if (a.blown >= BREATHS.length || a.t < BREATHS[a.blown] + 1.4) return;
     a.blown++;
-    const nose = V3(4.6, 1.1, 0).applyMatrix4(a.g.matrixWorld);
-    tmpP.set(nose.x, Math.max(nose.y, waveHeight(nose.x, nose.z)) + 0.3, nose.z);
+    const hole = above(V3(4.8, 1.1, 0));
+    tmpP.set(hole.x, Math.max(hole.y, waveHeight(hole.x, hole.z)) + 0.3, hole.z);
     for (let n = 0; n < 260; n++)
       mist.emit(tmpP, tmpV.set(rand(-0.8, 0.8), rand(3, 9), rand(-0.8, 0.8)), rand(0.9, 2.4), 1.4);
   }
@@ -424,7 +498,13 @@ const sealife = (function () {
         vy = a.g.position.y - a.prev.y,
         vz = a.g.position.z - a.prev.z,
         flat = Math.hypot(vx, vz);
-      if (dt > 0 && flat > 1e-4) {
+      if (a.name === "whale") {
+        a.g.rotation.y = Math.atan2(-Math.cos(a.t * 0.07 + a.seed) * 0.14, WHALE_PACE);
+        a.g.rotation.z = a.deep ? Math.cos(a.t * 0.12 + a.seed) * 0.05 : roll(a.t).pitch;
+      } else if (a.name === "turtle") {
+        a.g.rotation.y = Math.atan2(-Math.cos(a.t * 0.13 + a.seed) * 0.195, TURTLE_PACE);
+        a.g.rotation.z = a.deep ? Math.cos(a.t * 0.3 + a.seed) * 0.15 : 0;
+      } else if (dt > 0 && flat > 1e-4) {
         const k = 1 - Math.exp(-dt * 3),
           yaw = Math.atan2(-vz, vx),
           pitch = clamp(Math.atan2(vy, flat), -0.55, 0.55);
@@ -433,8 +513,8 @@ const sealife = (function () {
         a.g.rotation.z += (pitch - a.g.rotation.z) * k;
       }
       a.prev.copy(a.g.position);
-      if (a.name === "whale") wave(a, "y", 0.55, -a.t * 2);
-      else if (a.name === "shark") wave(a, "z", 0.22, a.t * 4.5);
+      if (a.name === "whale") wave(a, "y", 0.55, a.t * 1.25, a.deep ? 0 : roll(a.t).arch);
+      else if (a.name === "shark") wave(a, "z", 0.2, a.t * 3.2);
       else
         a.fins.forEach((f) => {
           const beat = Math.sin(a.t * 2.4 + (f.fore ? 0 : 1.6));
