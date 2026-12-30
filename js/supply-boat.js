@@ -9,7 +9,7 @@ const HOME_COURSE = 247,
   SHADOW = { x: -480, z: -170 } /* where she usually lies, in metres from us */,
   GAP = 0.6 /* miles she has to make up when called */,
   COW_KN = 5; /* how fast she gains on us: about seven minutes to come up */
-const SECS = { approach: 60, rig: 25, pump: 90, cast: 20, recall: 25, leave: 45 };
+const SECS = { approach: 60, rig: 35, pump: 90, cast: 20, recall: 25, leave: 45 };
 function checkMeet(m) {
   if (!m || !PHASES.includes(m.phase)) return null;
   const n = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(v, lo, hi) : d);
@@ -19,6 +19,7 @@ function checkMeet(m) {
     t: n(m.t, 0, 120, 0),
     got: n(m.got, 0, 1, 1),
     told: "",
+    doctor: m.doctor === true,
   };
 }
 state.meet = checkMeet(state.meet);
@@ -292,14 +293,55 @@ const cow = (function () {
   [-0.8, 0.7].forEach((x, i) =>
     sailor(x, -0.15, 0, i ? Math.PI : 0, { parent: dinghy, pose: "sit", cap: "drill", hands: "knees" }),
   );
+  /* a paddle each, over opposite sides */
+  const paddles = [
+    [-0.8, 1],
+    [0.7, -1],
+  ].map(([x, side]) => {
+    const p = new THREE.Group();
+    p.position.set(x, 0.95, side * 0.75);
+    p.rotation.x = -side * 0.8;
+    add(new THREE.CylinderGeometry(0.045, 0.045, 1.9, 6), M.dark, 0, -0.55, 0, p);
+    add(new THREE.BoxGeometry(0.34, 0.5, 0.05), M.dark, 0, -1.55, 0, p);
+    dinghy.add(p);
+    return p;
+  });
   dinghy.traverse((o) => {
     if (o.isMesh) o.layers.enable(1);
   });
-  function lay(reach, crossing) {
-    const show = reach > 0.02;
-    hose.visible = show;
-    dinghy.visible = show && crossing && reach < 0.8;
-    if (!show) return;
+  /* they paddle whenever she is being moved along, whoever is moving her */
+  const last = V3(0, 0, 0);
+  let stroke = 0;
+  function paddle(dt) {
+    const gone = Math.hypot(dinghy.position.x - last.x, dinghy.position.z - last.z);
+    last.copy(dinghy.position);
+    const rowing = dinghy.visible && dt > 0 && gone / dt > 0.3;
+    if (rowing) stroke += dt * 3.4;
+    paddles.forEach((p, i) => (p.rotation.z = rowing ? Math.sin(stroke + i * 0.5) * 0.5 : 0));
+  }
+  /* the dinghy rows the hose end over, stops clear of our hull while it is hauled up, and rows home. STATION is
+     how far along the hose she stops, ROW the share of the rigging time spent going over */
+  const STATION = 0.57,
+    ROW = 0.65,
+    HOMEWARD = 25; /* seconds */
+  function lay(ph, t) {
+    const r = ph === "rig" ? clamp(t / SECS.rig, 0, 1) : 0,
+      going = r < ROW,
+      s = smooth(0, 1, going ? r / ROW : (r - ROW) / (1 - ROW));
+    const reach =
+      ph === "rig"
+        ? going
+          ? STATION * s
+          : lerp(STATION, 1, s)
+        : ph === "pump"
+          ? 1
+          : ph === "cast"
+            ? 1 - t / SECS.cast
+            : 0;
+    hose.visible = reach > 0.02;
+    /* launched as she closes, then about until the visiting takes her over */
+    dinghy.visible = (ph === "approach" && t > 30) || ph === "rig" || ph === "pump" || ph === "cast";
+    if (!hose.visible && !dinghy.visible) return;
     g.updateMatrixWorld();
     boat.updateMatrixWorld();
     const theirs = (x, y) => V3(x, y, 0).applyMatrix4(g.matrixWorld),
@@ -328,12 +370,27 @@ const cow = (function () {
     for (let i = 0; i <= 40; i++) pts.push(curve.getPoint((i / 40) * end));
     hose.geometry.dispose();
     hose.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, 0.19, 6, false);
-    if (dinghy.visible) {
-      const p = curve.getPoint(end),
-        d = curve.getTangent(end);
-      dinghy.position.set(p.x, waveHeight(p.x, p.z), p.z);
-      dinghy.rotation.y = Math.atan2(-d.z, d.x);
+    if (!dinghy.visible) return;
+    /* where she lies by the stern, and where she stops short of our bow */
+    const home = V3(-30, 0, 6.5).applyMatrix4(g.matrixWorld) /* alongside her quarter, on our side */,
+      stop = curve.getPoint(STATION);
+    let at = home,
+      to = stop;
+    if (ph === "rig" && going) {
+      at = home.clone().lerp(curve.getPoint(Math.max(0.03, reach)), smooth(0, 0.3, reach));
+    } else if (ph === "rig" || (ph === "pump" && t + (1 - ROW) * SECS.rig < HOMEWARD)) {
+      /* an easy pull back, carrying on after the pumping has started */
+      const back = ph === "rig" ? t - ROW * SECS.rig : t + (1 - ROW) * SECS.rig;
+      at = stop.clone().lerp(home, smooth(0, 1, back / HOMEWARD));
+      to = home;
+    } else if (ph === "cast") {
+      /* along her side to where the visits start from */
+      to = V3(g.position.x + 4.8, 0, g.position.z + 6.4);
+      at = home.clone().lerp(to, smooth(0, 1, t / SECS.cast));
     }
+    dinghy.position.set(at.x, waveHeight(at.x, at.z), at.z);
+    if (Math.hypot(to.x - at.x, to.z - at.z) > 0.5)
+      dinghy.rotation.y = Math.atan2(-(to.z - at.z), to.x - at.x);
   }
 
   let fresh = true,
@@ -384,10 +441,8 @@ const cow = (function () {
     periscope.position.y = D + 3.5 + deep * 3.6;
     g.rotation.z = lean * (1 - deep) - ((under ? 1 : 0) - deep) * 0.05;
     U.uCow.value.set(x, z, (1 - smooth(0.05, 0.5, deep)) * clamp(speed / 12, 0, 1));
-    lay(
-      ph === "rig" ? m.t / SECS.rig : ph === "pump" ? 1 : ph === "cast" ? 1 - m.t / SECS.cast : 0,
-      ph === "rig",
-    );
+    paddle(dt);
+    lay(ph, m ? m.t : 0);
     /* our two hands climb out of the hatch and walk forward, and go back the same way */
     const out =
       ((ph === "approach" && m.t > 28) || ph === "rig" || ph === "pump" || ph === "cast") &&
@@ -467,6 +522,12 @@ function stepMeet(dt, hours) {
     } else if (m.phase === "company") {
       /* she stays for as long as we like; only a dive or a rising sea sends everyone home */
       m.t += dt;
+      if (!m.doctor && m.t > 12) {
+        /* her doctor calls once in every visit */
+        m.doctor = true;
+        log("The Pelican's doctor comes across and sees to the sick list.");
+        save();
+      }
       if (state.dive !== "Surface") next("recall", "Visitors back to their boats, we are going down.");
       else if (!calm) next("recall", "Sea getting up. Visitors back to their boats.");
     } else if (m.phase === "recall") {
@@ -492,6 +553,7 @@ function stepMeet(dt, hours) {
           sub.lime = sub.oxy = sub.food = sub.water = 1;
           sub.run = 0;
           next("pump", "Hose connected. Pumping fuel. Fresh food, water and air stores come over too.");
+          log("Fresh bread from the Pelican's bakery, still warm.");
         }
       } else if (m.phase === "pump") {
         sub.fuel = Math.min(1, m.got + ((1 - m.got) * m.t) / SECS.pump);
