@@ -135,7 +135,9 @@ function makeDive(o) {
     s.fuel = Math.max(
       0,
       s.fuel -
-        (oilAt(kn * (s.engine === "snorkel" ? 1.3 : 1)) * hours + CHARGE_T * 1000 * up) / (FUEL_T * 1000),
+        ((oilAt(kn * (s.engine === "snorkel" ? 1.3 : 1)) + HOTEL * CHARGE_T * 1000) * hours +
+          CHARGE_T * 1000 * up) /
+          (FUEL_T * 1000) /* the diesels carry the hotel load too, even with the screws stopped */,
     );
     if (!diesels()) {
       s.engine = "electric";
