@@ -269,11 +269,14 @@ button[aria-disabled="true"] {
   border-color: var(--line);
 }
 #readout .trend {
-  margin-left: 3px;
+  display: inline-block; /* a little column beside the figure, one arrow to a line */
+  margin: -6px 0 -6px 3px; /* so that four arrows do not make the row any taller */
+  white-space: pre;
   font-style: normal;
   font-size: 7px;
-  letter-spacing: -1px;
+  line-height: 5px;
   vertical-align: middle;
+  opacity: 0.85;
 }
 #readout .trend.better {
   color: #6fd48a;
@@ -472,15 +475,6 @@ button[aria-disabled="true"] {
   }
   #readout .stats div {
     min-width: 0;
-    position: relative;
-    padding-bottom: 6px;
-  }
-  #readout .trend {
-    position: absolute; /* under the figure: there is no room beside it */
-    left: 0;
-    bottom: -1px;
-    margin: 0;
-    line-height: 7px;
   }
   #readout .stats div:has(#rMoon),
   #readout .stats div:has(#rTime) {

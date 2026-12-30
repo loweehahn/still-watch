@@ -197,7 +197,9 @@ function trends() {
     const mark = document.createElement("i");
     /* green for getting better, red for getting worse: only carbon dioxide is better for falling */
     mark.className = "trend " + (t.up === (t.id !== "rCO2") ? "better" : "worse");
-    mark.textContent = (t.up ? "\u25b2" : "\u25bc").repeat(t.n);
+    mark.textContent = Array(t.n)
+      .fill(t.up ? "\u25b2" : "\u25bc")
+      .join("\n");
     mark.title =
       t.name +
       (t.up ? " going up " : " going down ") +
