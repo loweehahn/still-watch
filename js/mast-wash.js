@@ -118,7 +118,11 @@ const mastWash = (function () {
       /* further off they are dimmer, as anything is in water */
       dim = camUnder ? Math.exp(-camera.position.distanceTo(boat.position) * U.uMurk.value * 0.18) : 1;
     fizz.forEach((f) => {
-      f.m.color.setRGB(0.8 * light, light, light);
+      /* the colour of the water round them, paler as there is more light: a plain grey looks brown at night */
+      waterTint(f.m.color, -2, 0.8);
+      f.m.color.r += 0.65 * light;
+      f.m.color.g += 0.8 * light;
+      f.m.color.b += 0.8 * light;
       f.m.opacity = 0.95 * dim;
       f.pts.visible = camUnder; /* they belong under the sea */
       f.step(dt, -0.22);
