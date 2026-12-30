@@ -4,12 +4,12 @@
    Signal and she closes, takes station ahead and passes the hose. The real Type XIV supply boats were gone before
    the Type XXI was at sea, so all this is make-believe. Transfer times are shortened. */
 const HOME_COURSE = 247,
-  CLOSE = ["approach", "rig", "pump", "cast"],
+  CLOSE = ["approach", "rig", "pump", "cast", "company", "recall"],
   PHASES = ["passage", "wait"].concat(CLOSE, ["leave"]),
   SHADOW = { x: -480, z: -170 } /* where she usually lies, in metres from us */,
   GAP = 0.6 /* miles she has to make up when called */,
   COW_KN = 5; /* how fast she gains on us: about seven minutes to come up */
-const SECS = { approach: 60, rig: 25, pump: 90, cast: 20, leave: 45 };
+const SECS = { approach: 60, rig: 25, pump: 90, cast: 20, recall: 25, leave: 45 };
 function checkMeet(m) {
   if (!m || !PHASES.includes(m.phase)) return null;
   const n = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(v, lo, hi) : d);
@@ -352,6 +352,7 @@ const cow = (function () {
       const p = clamp(1 - m.left / GAP, 0, 1);
       spot.set(lerp(SHADOW.x, 300, p), 0, lerp(SHADOW.z, -100, p) - Math.sin(p * Math.PI) * 50);
     } else if (ph === "wait") spot.set(300, 0, -100);
+    else if (ph === "company" || ph === "recall") spot.set(4, 0, -22); /* abreast of us, for visiting */
     else spot.set(70, 0, -42); /* her stern abreast our bow, some 40 m off, as they refuelled */
 
     /* she dives for a rough sea, and comes up once it has gone well down */
@@ -399,12 +400,21 @@ const cow = (function () {
       place(c, c.t);
     });
   }
-  return { g, step, under: () => under, deep: () => deep };
+  return { g, dinghy, deck: high, step, under: () => under, deep: () => deep };
 })();
 
 function callCow() {
   if (state.meet) {
-    if (state.meet.phase === "leave") return;
+    const ph = state.meet.phase;
+    if (ph === "leave" || ph === "recall") return;
+    if (ph === "company") {
+      /* the visitors have to get home before she goes */
+      Object.assign(state.meet, { phase: "recall", t: 0, told: "" });
+      log("Farewells. Visitors back to their own boats.");
+      save();
+      showMeet();
+      return;
+    }
     log("Rendezvous cancelled. Pelican drops back astern.");
     state.meet = null;
     save();
@@ -454,6 +464,15 @@ function stepMeet(dt, hours) {
       else if (cow.under()) once("Pelican is lying submerged until the sea goes down.");
       else if (!calm) once("Too rough to pass a hose. Standing off until the sea goes down.");
       else if (cow.deep() < 0.02) next("approach", "Closing astern of the Pelican. Hands to the foredeck.");
+    } else if (m.phase === "company") {
+      /* she stays for as long as we like; only a dive or a rising sea sends everyone home */
+      m.t += dt;
+      if (state.dive !== "Surface") next("recall", "Visitors back to their boats, we are going down.");
+      else if (!calm) next("recall", "Sea getting up. Visitors back to their boats.");
+    } else if (m.phase === "recall") {
+      m.t += dt;
+      if (m.t >= SECS.recall || sub.below > 0.5)
+        next("leave", "Pelican dips her flag and drops back astern.");
     } else if (m.phase === "leave") {
       m.t += dt;
       if (m.t >= SECS.leave) {
@@ -479,11 +498,13 @@ function stepMeet(dt, hours) {
           sub.fuel = 1;
           next("cast", "Bunkers full. Casting off.");
         }
-      } else if (m.t >= SECS.cast) next("leave", "Pelican dips her flag and drops back astern.");
+      } else if (m.t >= SECS.cast)
+        next("company", "Hose stowed. Both boats stop engines and lie together. Dinghy away for visiting.");
       state.fuel = sub.fuel;
     }
   }
   cow.step(dt);
+  social.step(dt);
 }
 const MEETING = {
   wait: "Pelican standing by.",
@@ -491,6 +512,8 @@ const MEETING = {
   rig: "Passing the hose.",
   pump: "Taking on fuel.",
   cast: "Casting off.",
+  company: "In company with the Pelican, both boats stopped.",
+  recall: "Visitors going back.",
   leave: "Parting company.",
 };
 function meetText() {
@@ -502,8 +525,14 @@ function meetText() {
 function showMeet() {
   const b = $("bCow"),
     v = $("view-Rendezvous");
-  b.textContent = state.meet && state.meet.phase !== "leave" ? "Cancel rendezvous" : "Call the Milk Cow";
-  b.disabled = state.meet ? state.meet.phase === "leave" : sub.d >= 17.5;
+  const ph = state.meet ? state.meet.phase : "";
+  b.textContent =
+    ph === "company" || ph === "recall"
+      ? "Part company"
+      : ph && ph !== "leave"
+        ? "Cancel rendezvous"
+        : "Call the Milk Cow";
+  b.disabled = ph ? ph === "leave" || ph === "recall" : sub.d >= 17.5;
   if (v) v.textContent = state.meet ? "Rendezvous" : "Pelican";
 }
 $("bCow").onclick = callCow;

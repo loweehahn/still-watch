@@ -7,7 +7,12 @@ const heavy = (sea) => smooth(0.95, 2.1, sea); /* 0 in a slight sea, 1 in a heav
 function captainEases(sea, from) {
   return state.captain !== false && heavy(sea) > from && (state.speed === "Half" || state.speed === "Full");
 }
+/* lying stopped for the visiting, whatever the engine order says */
+function hoveTo() {
+  return !!state.meet && ["company", "recall"].includes(state.meet.phase) && state.dive === "Surface";
+}
 function orderSpeed() {
+  if (hoveTo()) return 0;
   const kn = sub.knots(state.speed, rough.eased ? EASE : 1);
   return inCompany() && sub.d < 8 ? Math.min(kn, 4) : kn; /* slow and steady while keeping station */
 }

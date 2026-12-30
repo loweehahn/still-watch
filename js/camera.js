@@ -175,9 +175,10 @@ function updateCamera(dt) {
       const mx = Math.min(cow.g.position.x * 0.5, 90),
         mz = cow.g.position.z * 0.5;
       const more = Math.max(1, Math.min(2.6, (Math.abs(cow.g.position.x) + 60) / (cam.dist * 1.35)));
-      wantP.x = wantP.x * 1.3 * more + mx;
-      wantP.z = wantP.z * 1.3 * more + mz;
-      wantP.y *= more;
+      const near = state.meet && state.meet.phase === "company" ? 0.7 : 1; /* close enough to see faces */
+      wantP.x = wantP.x * 1.3 * more * near + mx;
+      wantP.z = wantP.z * 1.3 * more * near + mz;
+      wantP.y *= more * near;
       wantT.x += mx;
       wantT.z += mz;
     }

@@ -154,7 +154,7 @@ function catchUp(seconds) {
   const end = sub.away(
     seconds,
     { under: state.dive !== "Surface", depth: wantDepth(), snorkel: !!state.snort },
-    state.speed,
+    hoveTo() ? "Stop" : state.speed,
     captainEases(WEATHER[state.weather] ? WEATHER[state.weather].sea : wx.sea, 0.6) ? EASE : 1,
     state.surfaceSpeed || state.speed,
   );
