@@ -277,7 +277,16 @@ button[aria-disabled="true"] {
   border-radius: 8px;
   padding: 6px 12px;
 }
+/* folded, only the weather report is left, without the place box or its note */
 #dock.folded {
+  right: auto;
+  max-width: calc(100% - 180px); /* leaves room for the button */
+  padding: 7px 12px;
+}
+#dock.folded > :not(#met),
+#dock.folded #met form,
+#dock.folded #metNote,
+#dock.folded:has(#met[hidden]) {
   display: none;
 }
 #dock.folded ~ #bDock {
