@@ -13,6 +13,7 @@ const AIR = {
   fuel: [0, 1, 1],
   air: [0, 1, 1],
   food: [0, 1, 1],
+  water: [0, 1, 1],
 };
 Object.entries(AIR).forEach(([k, [lo, hi, d]]) => {
   state[k] = Number.isFinite(state[k]) ? clamp(state[k], lo, hi) : d;
@@ -27,6 +28,7 @@ const sub = makeDive({
   fuel: state.fuel,
   air: state.air,
   food: state.food,
+  water: state.water,
   depth: state.dive === "Surface" ? 0 : wantDepth(),
 });
 cam.under = sub.d > 11.5; /* open where she already is, without swooping down */
@@ -178,6 +180,8 @@ function catchUp(seconds) {
       Math.floor(sub.fuel * 100) +
       "%. Food " +
       foodPct() +
+      "%. Water " +
+      waterPct() +
       "%. Battery " +
       (pc(before) === pc(sub.batt) ? "still " + pc(sub.batt) : pc(before) + " to " + pc(sub.batt)) +
       ".",

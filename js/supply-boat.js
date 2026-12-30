@@ -489,8 +489,8 @@ function stepMeet(dt, hours) {
       } else if (m.phase === "rig") {
         if (m.t >= SECS.rig) {
           m.got = sub.fuel;
-          sub.lime = sub.oxy = sub.food = 1;
-          next("pump", "Hose connected. Pumping fuel. Fresh food and air stores come over too.");
+          sub.lime = sub.oxy = sub.food = sub.water = 1;
+          next("pump", "Hose connected. Pumping fuel. Fresh food, water and air stores come over too.");
         }
       } else if (m.phase === "pump") {
         sub.fuel = Math.min(1, m.got + ((1 - m.got) * m.t) / SECS.pump);

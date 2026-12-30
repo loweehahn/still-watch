@@ -154,6 +154,7 @@ $("bSnort").onclick = () => {
 };
 /* one rounding for the panel and the log, so they never disagree */
 const foodPct = () => Math.floor(sub.food * 100 + 0.001);
+const waterPct = () => Math.floor(sub.water * 100 + 0.001);
 const storesLeft = () => Math.floor(Math.min(sub.lime, sub.oxy) * 100 + 0.001);
 const span = (h) =>
   h >= 48
@@ -231,6 +232,9 @@ function showPlant() {
   else if (!airing && (sub.lime <= 0 || sub.oxy <= 0))
     t += " Air stores spent, so it is going stale. The supply boat brings more.";
   if (sub.food <= 0) t += " The larder is empty. The supply boat brings more.";
+  if (sub.water <= 0) t += " The water tanks are dry. Run the diesels or call the supply boat.";
+  $("rWater").textContent = waterPct() + "%";
+  $("rWater").style.color = sub.water < 0.15 ? "#ff9b7a" : "";
   $("rStores").textContent = storesLeft() + "%";
   $("rStores").style.color = storesLeft() < 20 ? "#ff9b7a" : "";
   $("rFood").textContent = foodPct() + "%";

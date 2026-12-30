@@ -182,6 +182,10 @@ const REMARKS = {
     "The cook weighs the flour twice and says nothing.",
     "Portions are a little smaller than last week.",
   ],
+  lowwater: [
+    "Washing is put off until further notice.",
+    "The cook measures the soup water by the cup.",
+  ],
   meet: ["Someone makes a list of things to ask the supply boat for.", "Hopes are high for real butter."],
 };
 /* Small moments made from a person, a pastime and an ending: thousands of sentences, far more than three days of
@@ -288,6 +292,7 @@ function remark() {
     deep: sub.d > 60,
     lowfuel: sub.fuel < 0.2,
     lowfood: sub.food < 0.15,
+    lowwater: sub.water < 0.15,
     meet: !!state.meet && state.meet.phase === "passage",
   };
   /* one entry in four is a hand-written line about where she is, if one has not been used these three days */

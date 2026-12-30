@@ -54,6 +54,12 @@ const CLEAR = 12; /* seconds to get everyone below, or out again */
 /* Compressed air. The same study gives 23 flasks, two diesel compressors and one electric one. What a blow takes
    and how fast they are refilled are estimates: a surfacing uses a little under 30%, a full charge takes an hour. */
 const FOOD_DAYS = 80; /* provisions for the crew. An estimate: the study gives the stowage, not the days */
+/* Fresh water. The study gives about 6,000 l in the drinking water tanks and a still, but not its output. What
+   the crew use, what the still makes while the diesels run and the oil it takes are estimates. */
+const WATER_L = 6000,
+  DRINK = (CREW * 4) / 24,
+  STILL = 120 / 24,
+  STILL_OIL = 2; /* litres an hour, litres an hour, kilograms of oil an hour */
 const BLOW_NEED = 0.3,
   BLOW_COST = 0.4,
   PUMP = 1; /* shares of a full charge; PUMP is per hour */
@@ -113,6 +119,11 @@ function makeDive(o) {
       return;
     }
     if (s.valve) return;
+    if (s.water < 1 && s.fuel > 0) {
+      /* the still runs off the diesels */
+      s.water = Math.min(1, s.water + (STILL * hours) / WATER_L);
+      s.fuel = Math.max(0, s.fuel - (STILL_OIL * hours) / (FUEL_T * 1000));
+    }
     const up = Math.min(1 - s.batt, chargeAt(s.batt, kn, s.engine) * hours);
     s.batt += up;
     s.fuel = Math.max(
@@ -130,10 +141,12 @@ function makeDive(o) {
   s.lime = given(o.lime, 1);
   s.oxy = given(o.oxy, 1);
   s.food = given(o.food, 1);
+  s.water = given(o.water, 1);
   s.foul = s.stuffy = false;
   /* open hatch or snorkel airs the boat in minutes; shut down, absorbers hold CO2 at 1% and bottles hold oxygen at 19% */
   s.breathe = (hours) => {
     s.food = Math.max(0, s.food - hours / (FOOD_DAYS * 24)); /* the crew eat wherever she is */
+    s.water = Math.max(0, s.water - (DRINK * hours) / WATER_L); /* and drink */
     if (s.airing) {
       s.air = Math.min(1, s.air + PUMP * hours); /* compressors draw on the open hatch or snorkel */
       const k = 1 - Math.exp(-hours * 15);
