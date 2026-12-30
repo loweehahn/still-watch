@@ -323,13 +323,26 @@ const cow = (function () {
      how far along the hose she stops, ROW the share of the rigging time spent going over */
   const STATION = 0.57,
     ROW = 0.65,
-    HOMEWARD = 25; /* seconds */
+    HOMEWARD = 25 /* seconds */,
+    HAUL = 16; /* and on a sudden cast off, to get the hose and dinghy back */
+  let out = { reach: 0, boat: false } /* what was over the side a moment ago */,
+    haul = null;
+  /* cast off in a hurry, by weather, a dive or a change of mind: she holds her station while it all comes back */
+  function slip(ph, dt) {
+    const off = !ph || ph === "wait" || ph === "leave"; /* no phase at all: the rendezvous was cancelled */
+    if (off && !haul && (out.reach > 0.02 || out.boat))
+      haul = { t: 0, reach: out.reach, boat: out.boat, from: dinghy.position.clone().sub(g.position) };
+    else if (!off) haul = null;
+    if (off || ph === "company") out = { reach: 0, boat: false };
+    if (haul && (haul.t += dt) >= HAUL) haul = null;
+  }
   function lay(ph, t) {
     const r = ph === "rig" ? clamp(t / SECS.rig, 0, 1) : 0,
       going = r < ROW,
       s = smooth(0, 1, going ? r / ROW : (r - ROW) / (1 - ROW));
-    const reach =
-      ph === "rig"
+    const reach = haul
+      ? haul.reach * (1 - smooth(0, 1, haul.t / HAUL))
+      : ph === "rig"
         ? going
           ? STATION * s
           : lerp(STATION, 1, s)
@@ -340,7 +353,11 @@ const cow = (function () {
             : 0;
     hose.visible = reach > 0.02;
     /* launched as she closes, then about until the visiting takes her over */
-    dinghy.visible = (ph === "approach" && t > 30) || ph === "rig" || ph === "pump" || ph === "cast";
+    dinghy.visible = haul
+      ? haul.boat
+      : (ph === "approach" && t > 30) || ph === "rig" || ph === "pump" || ph === "cast";
+    if (!haul && (ph === "approach" || ph === "rig" || ph === "pump" || ph === "cast"))
+      out = { reach, boat: dinghy.visible };
     if (!hose.visible && !dinghy.visible) return;
     g.updateMatrixWorld();
     boat.updateMatrixWorld();
@@ -376,7 +393,12 @@ const cow = (function () {
       stop = curve.getPoint(STATION);
     let at = home,
       to = stop;
-    if (ph === "rig" && going) {
+    if (haul) {
+      at = g.position
+        .clone()
+        .add(haul.from)
+        .lerp(home, smooth(0, 1, haul.t / HAUL));
+    } else if (ph === "rig" && going) {
       at = home.clone().lerp(curve.getPoint(Math.max(0.03, reach)), smooth(0, 0.3, reach));
     } else if (ph === "rig" || (ph === "pump" && t + (1 - ROW) * SECS.rig < HOMEWARD)) {
       /* an easy pull back, carrying on after the pumping has started */
@@ -403,8 +425,11 @@ const cow = (function () {
     const m = state.meet;
     const ph = m ? m.phase : "";
     /* where she should be */
-    const shadowing = !ph || ph === "leave";
-    if (shadowing) spot.set(SHADOW.x + Math.sin(T * 0.011) * 60, 0, SHADOW.z + Math.sin(T * 0.017 + 1) * 35);
+    slip(ph, dt);
+    const shadowing = !haul && (!ph || ph === "leave");
+    if (haul) spot.set(70, 0, -42);
+    else if (shadowing)
+      spot.set(SHADOW.x + Math.sin(T * 0.011) * 60, 0, SHADOW.z + Math.sin(T * 0.017 + 1) * 35);
     else if (ph === "passage") {
       const p = clamp(1 - m.left / GAP, 0, 1);
       spot.set(lerp(SHADOW.x, 300, p), 0, lerp(SHADOW.z, -100, p) - Math.sin(p * Math.PI) * 50);
@@ -422,7 +447,7 @@ const cow = (function () {
       fresh = false;
     } else if (under !== was)
       log(under ? "Pelican slips under to ride out the sea." : "Pelican is coming to the surface.");
-    deep += clamp((under ? 1 : 0) - deep, -dt / 25, dt / 25);
+    deep += clamp((under && !haul ? 1 : 0) - deep, -dt / 25, dt / 25);
     crewmen.forEach((c) => (c.visible = deep < 0.2));
 
     /* across faster than along, so that dropping astern she draws well clear of us first */
