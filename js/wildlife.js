@@ -357,7 +357,7 @@ function dolphin() {
   add(geo, dolphinMat, 0, 0, 0, g).frustumCulled = false;
   g.visible = false;
   scene.add(g);
-  return { g, t: -1, x: 0, z: 0, geo, base: geo.attributes.position.array.slice() };
+  return { g, t: null, x: 0, z: 0, geo, base: geo.attributes.position.array.slice() };
 }
 /* arches the spine through a leap and beats the tail */
 function flex(d, arch, beat) {
@@ -374,3 +374,32 @@ function flex(d, arch, beat) {
 const pod = [dolphin(), dolphin(), dolphin()];
 pod.forEach((d, i) => d.g.scale.setScalar([1.12, 0.98, 0.82][i]));
 let nextPod = 14;
+/* seconds between leaps, spent in the air, and spent coming up from the deep or going back to it; metres a
+   second, height of a leap, and the depth at which it starts */
+const POD = { cycle: 3.4, air: 1.35, lead: 4, speed: 3.26, rise: 2.5, deep: 0.8, abyss: 16, wide: 14 };
+/* where a dolphin is at time t, without a break from first sight to last: up out of the deep and in from the
+   side, four leaps with a dip under water between each, then down and away */
+function swim(d, t) {
+  const { cycle, air, lead, rise, deep } = POD,
+    end = cycle * 3 + air,
+    steep = (rise * Math.PI) / air; /* vertical speed as it leaves and enters the water */
+  let y,
+    wide = 0; /* 0 in the pod's lane, 1 far out to the side */
+  if (t < 0 || t > end) {
+    const s = clamp(t < 0 ? 1 + t / lead : 1 - (t - end) / lead, 0, 1); /* 0 in the deep, 1 at the lane */
+    const s2 = s * s,
+      s3 = s2 * s;
+    y = (2 * s3 - 3 * s2 + 1) * -POD.abyss + (3 * s2 - 2 * s3) * -deep + (s3 - s2) * steep * lead;
+    wide = (1 - s) * (1 - s);
+  } else {
+    const phase = t % cycle;
+    if (phase < air) y = -deep + Math.sin((phase / air) * Math.PI) * rise;
+    else {
+      const v = (phase - air) / (cycle - air);
+      y = -deep - steep * (cycle - air) * v * (1 - v);
+    }
+  }
+  const x = d.x + POD.speed * t,
+    z = d.z + Math.sign(d.z) * POD.wide * wide;
+  return V3(x, waveHeight(x, z) + y, z);
+}

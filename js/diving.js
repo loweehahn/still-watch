@@ -177,7 +177,7 @@ function catchUp(seconds) {
       ". Fuel " +
       Math.floor(sub.fuel * 100) +
       "%. Food " +
-      Math.floor(sub.food * 100) +
+      foodPct() +
       "%. Battery " +
       (pc(before) === pc(sub.batt) ? "still " + pc(sub.batt) : pc(before) + " to " + pc(sub.batt)) +
       ".",

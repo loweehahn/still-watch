@@ -223,45 +223,48 @@ function frame(now) {
         z = side * rand(10, 19),
         x = rand(8, 22);
       pod.forEach((d, i) => {
-        d.t = -i * 0.7 - 0.01;
-        d.x = x - i * 4;
+        d.t = -POD.lead - i * 0.7;
+        d.x = x - i * 4 - 18; /* they overtake, so they begin astern of where they are seen */
         d.z = z + side * i * 2.2;
       });
       log("Dolphins off the " + (side < 0 ? "port" : "starboard") + " bow.");
     }
   }
   pod.forEach((d) => {
-    if (d.t === -1) return;
+    if (d.t === null) return;
     const was = d.t;
     d.t += dt;
-    const cycle = 3.4,
-      air = 1.35,
-      u = d.t < 0 ? -1 : (d.t % cycle) / air;
-    if (d.t > cycle * 4) {
-      d.t = -1;
+    const { cycle, air, lead } = POD,
+      end = cycle * 3 + air; /* the last of four leaps ends */
+    if (d.t > end + lead) {
+      d.t = null;
       d.g.visible = false;
       return;
     }
-    d.g.visible = u >= 0 && u <= 1;
-    if (d.g.visible) {
-      const rise = 2.5,
-        run = 4.4,
-        arc = Math.sin(u * Math.PI),
-        x = d.x + (u - 0.5) * run + Math.sin(d.t * 0.4) * 2;
-      d.g.position.set(x, waveHeight(x, d.z) - 0.8 + arc * rise, d.z);
-      d.g.rotation.z = Math.atan2(Math.cos(u * Math.PI) * Math.PI * rise, run) * 0.78;
-      flex(d, arc * 1.3 - 0.25, Math.sin(d.t * 11) * 0.13);
-    }
-    const phase = (t) => (t < 0 ? -1 : t % cycle);
-    const a = phase(was),
-      b = phase(d.t);
-    if (b >= 0 && (a < 0 || b < a || (a < air && b >= air))) {
-      tmpP.set(d.x + (b < a || a < 0 ? -2.2 : 2.2), waveHeight(d.x, d.z), d.z);
-      for (let i = 0; i < 60; i++)
-        droplets.emit(tmpP, tmpV.set(rand(-1.8, 1.8), rand(1, 4.5), rand(-1.8, 1.8)), rand(0.4, 1));
-      for (let i = 0; i < 5; i++)
-        sheets.emit(tmpP, tmpV.set(rand(-0.8, 0.8), rand(1, 2.8), rand(-0.8, 0.8)), rand(0.35, 0.7), 0.6);
-    }
+    d.g.visible = true;
+    const here = swim(d, d.t),
+      next = swim(d, d.t + 0.02),
+      vx = next.x - here.x,
+      vz = next.z - here.z;
+    d.g.position.copy(here);
+    d.g.rotation.y = Math.atan2(-vz, vx);
+    d.g.rotation.z = Math.atan2(next.y - here.y, Math.hypot(vx, vz)) * 0.78;
+    const u = d.t >= 0 && d.t <= end ? (d.t % cycle) / air : 2,
+      arc = u < 1 ? Math.sin(u * Math.PI) : 0;
+    flex(d, arc * 1.3 - 0.25, Math.sin(d.t * 11) * 0.13);
+    /* spray where they break the surface, going out and coming back */
+    const out = Math.asin(POD.deep / POD.rise) / Math.PI;
+    for (let k = 0; k < 4; k++)
+      [out, 1 - out].forEach((f) => {
+        const at = k * cycle + f * air;
+        if (was >= at || d.t < at) return;
+        const p = swim(d, at);
+        tmpP.set(p.x, waveHeight(p.x, p.z), p.z);
+        for (let i = 0; i < 60; i++)
+          droplets.emit(tmpP, tmpV.set(rand(-1.8, 1.8), rand(1, 4.5), rand(-1.8, 1.8)), rand(0.4, 1));
+        for (let i = 0; i < 5; i++)
+          sheets.emit(tmpP, tmpV.set(rand(-0.8, 0.8), rand(1, 2.8), rand(-0.8, 0.8)), rand(0.35, 0.7), 0.6);
+      });
   });
   if (sub.d > 11 && sub.d < 17 && speed > 1 && Math.random() < dt * speed * 9) {
     /* spray at the foot of the masts */

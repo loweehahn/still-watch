@@ -24,7 +24,7 @@ function surge() {
   const felt = Math.exp(-Math.max(0, sub.d - DRAFT) / 12);
   const waves = w(1321, 0) * 0.6 + w(2083, 1.7) * 0.4,
     drift = w(271, 0.6) * 0.6 + w(113, 2) * 0.4;
-  return waves * felt * (0.015 + 0.02 * Math.min(wx.sea, 1) + 0.06 * heavy(wx.sea)) + drift * 0.018;
+  return waves * felt * (0.03 + 0.025 * Math.min(wx.sea, 1) + 0.07 * heavy(wx.sea)) + drift * 0.035;
 }
 /* her head wanders in the same way, in degrees: waves shove it about and the helmsman brings it back */
 function yaw() {
@@ -32,7 +32,7 @@ function yaw() {
   const felt = Math.exp(-Math.max(0, sub.d - DRAFT) / 12);
   const waves = w(1103, 0.9) * 0.6 + w(1747, 2.8) * 0.4,
     drift = w(79, 0) * 0.7 + w(191, 4.1) * 0.3;
-  return waves * felt * (0.6 + 0.8 * Math.min(wx.sea, 1) + 3 * heavy(wx.sea)) + drift * 1.5;
+  return waves * felt * (2.5 + 1.5 * Math.min(wx.sea, 1) + 5 * heavy(wx.sea)) + drift * 3;
 }
 function stepRough(dt) {
   const h = heavy(wx.sea),
@@ -144,6 +144,8 @@ $("bSnort").onclick = () => {
   if (state.snort && sub.snort < 1) log("Raise the snorkel.");
   showPlant();
 };
+/* one rounding for the panel and the log, so they never disagree */
+const foodPct = () => Math.floor(sub.food * 100 + 0.001);
 const storesLeft = () => Math.floor(Math.min(sub.lime, sub.oxy) * 100 + 0.001);
 const span = (h) =>
   h >= 48
@@ -223,7 +225,7 @@ function showPlant() {
   if (sub.food <= 0) t += " The larder is empty. The supply boat brings more.";
   $("rStores").textContent = storesLeft() + "%";
   $("rStores").style.color = storesLeft() < 20 ? "#ff9b7a" : "";
-  $("rFood").textContent = Math.ceil(sub.food * 100 - 0.001) + "%";
+  $("rFood").textContent = foodPct() + "%";
   $("rFood").style.color = sub.food < 0.15 ? "#ff9b7a" : "";
   if (state.meet) t = meetText() + " " + t;
   if (sub.fuel <= 0) t = "Bunkers empty. " + t;
