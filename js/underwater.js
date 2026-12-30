@@ -1,5 +1,5 @@
 "use strict";
-/* ---------- under water: bubbles, drifting specks, shafts of light, fish, jellyfish, a whale, the sea floor ---------- */
+/* ---------- under water: bubbles, drifting specks, shafts of light, fish, jellyfish, the sea floor ---------- */
 const sea3 = (function () {
   const group = new THREE.Group();
   scene.add(group);
@@ -226,93 +226,6 @@ const sea3 = (function () {
         })),
       };
     })();
-  /* a whale, now and then: 15 m long, tail beating up and down */
-  const whale = new THREE.Mesh(
-    loft(
-      [
-        [7.6, 0.12, 0.1, -0.2],
-        [7, 0.62, 0.6, -0.2],
-        [5.6, 1.05, 1.12, -0.1],
-        [3.4, 1.42, 1.45, 0],
-        [1, 1.5, 1.5, 0],
-        [-1.6, 1.2, 1.16, 0.05],
-        [-4, 0.72, 0.62, 0.14],
-        [-5.8, 0.36, 0.24, 0.2],
-        [-6.8, 0.2, 0.09, 0.22],
-      ],
-      22,
-      [
-        [
-          [-6.5, 0.22, 0],
-          [-7, 0.22, 0.9],
-          [-7.9, 0.22, 2.05],
-          [-7.6, 0.22, 0.9],
-          [-7.3, 0.22, 0],
-        ],
-        [
-          [-6.5, 0.22, 0],
-          [-7, 0.22, -0.9],
-          [-7.9, 0.22, -2.05],
-          [-7.6, 0.22, -0.9],
-          [-7.3, 0.22, 0],
-        ],
-        [
-          [4.3, -0.6, 1.2],
-          [3.6, -1.2, 2.4],
-          [2.1, -1.8, 3.9],
-          [2.3, -1.3, 2.6],
-          [3.3, -0.7, 1.25],
-        ],
-        [
-          [4.3, -0.6, -1.2],
-          [3.6, -1.2, -2.4],
-          [2.1, -1.8, -3.9],
-          [2.3, -1.3, -2.6],
-          [3.3, -0.7, -1.25],
-        ],
-        [
-          [-2.9, 0.9, 0],
-          [-3.7, 1.5, 0],
-          [-4.3, 0.65, 0],
-        ],
-      ],
-    ),
-    shaded({
-      deform: (p) => {
-        const { float, vec3, max, sin } = TSL;
-        const tail = max(float(1.5).sub(p.x), 0);
-        return vec3(
-          p.x,
-          p.y.add(
-            sin(U.uTime.mul(+beat(1.15)).add(p.x.mul(0.28)))
-              .mul(tail)
-              .mul(tail)
-              .mul(0.014),
-          ),
-          p.z,
-        );
-      },
-      colour: ({ n, local }) => {
-        const { float, vec3, mix, sin, step, smoothstep, normalize } = TSL;
-        const grooves = step(local.y, -0.35)
-          .mul(sin(local.z.mul(16)).mul(0.45).add(0.55))
-          .mul(smoothstep(-1, 3, local.x));
-        const belly = float(1)
-          .sub(smoothstep(-0.8, -0.1, local.y))
-          .mul(0.8);
-        return {
-          c: mix(vec3(0.17, 0.23, 0.28), vec3(0.62, 0.68, 0.7), belly).mul(float(1).sub(grooves.mul(0.35))),
-          n: normalize(vec3(n.x, n.y.add(0.25), n.z)),
-        };
-      },
-    }),
-  );
-  whale.frustumCulled = false;
-  whale.visible = false;
-  group.add(whale);
-  let nextWhale = 25,
-    whaleRun = null;
-
   /* shafts of sunlight hanging from the surface */
   const rayMat = new THREE.NodeMaterial();
   Object.assign(rayMat, {
@@ -636,26 +549,6 @@ const sea3 = (function () {
       });
       jelly.m.instanceMatrix.needsUpdate = true;
 
-      nextWhale -= dt;
-      if (nextWhale < 0 && !whaleRun && home < -12) {
-        const side = Math.random() < 0.5 ? -1 : 1;
-        whaleRun = { x: -85, z: side * rand(20, 27), y: rand(-5, 4) };
-        log("Whale passing on the " + (side < 0 ? "port" : "starboard") + " side. Nobody speaks.");
-      }
-      whale.visible = !!whaleRun;
-      if (whaleRun) {
-        whaleRun.x += dt * 3.1;
-        whale.position.set(
-          whaleRun.x,
-          Math.min(-4, home + whaleRun.y + Math.sin(T * 0.13) * 2),
-          whaleRun.z + Math.sin(T * 0.09) * 3,
-        );
-        whale.rotation.z = Math.cos(T * 0.13) * 0.06;
-        if (whaleRun.x > 95) {
-          whaleRun = null;
-          nextWhale = rand(80, 170);
-        }
-      }
       rays.forEach((r) => {
         r.position.x = wrap(r.position.x + flow * 0.25 * dt, c.x, 75);
         r.position.z = wrap(r.position.z, c.z, 75);
@@ -799,14 +692,12 @@ const rig = (function () {
       M.fin,
     ); /* bossing where it leaves the hull */
     taper(
-      V3(-32.2, -3.34, s * 1.67),
-      V3(-31.6, -3.31, s * 1.62),
-      0.16,
-      0.17,
+      V3(-32.25, SY, s * SZ),
+      V3(-30.4, -3.26, s * 1.56),
+      0.14,
+      0.23,
       M.fin,
-    ); /* bearing, on two struts */
-    bar(V3(-31.9, -3.32, s * 1.65), V3(-31.5, -2.05, s * 0.7), 0.065, M.fin);
-    bar(V3(-31.9, -3.33, s * 1.65), V3(-31.4, -2.95, s * 0.25), 0.065, M.fin);
+    ); /* bearing, faired into the fixed fin */
     return g;
   });
   /* ---- cavitation ---- */
@@ -1027,5 +918,18 @@ const rig = (function () {
   });
   const dome = add(new THREE.SphereGeometry(1, 20, 14), M.fin, 31.2, keelY(31.2) - 0.05, 0);
   dome.scale.set(1.5, 0.62, 0.85); /* listening gear under the bow */
-  return { screws, planes, cav };
+  /* the moving stern planes, in the wash behind the screws, turning on one stock through the skeg */
+  const tail = [-1, 1].map((s) => {
+    const g = live(-34.15, STERN_Y, 0);
+    finPlate(
+      (u, c, face) => {
+        const x = lerp(0.55 - 0.15 * u * u * u * u, -0.8 + 0.3 * u * u * u, c);
+        return [x, face * 0.11 * (1 - 0.45 * u) * section2(c), s * lerp(0.12, 3.15, u)];
+      },
+      M.fin,
+      g,
+    );
+    return g;
+  });
+  return { screws, planes, tail, cav };
 })();

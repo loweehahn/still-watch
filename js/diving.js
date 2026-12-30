@@ -256,6 +256,8 @@ function stepDive(dt) {
     p.g.scale.z = 0.45 + 0.55 * out;
     p.f.rotation.z = -sub.planes * 0.45 * -1;
   });
+  /* the stern planes work against the bow ones, to tip her nose up or down */
+  rig.tail.forEach((t) => (t.rotation.z = -sub.planes * 0.3));
 
   /* air leaving the tanks: plumes along the casing while awash, streams of bubbles below */
   const airy = (sub.flooding && sub.tanks < 1 ? 1 : 0) + (sub.blowing ? 0.8 : 0);

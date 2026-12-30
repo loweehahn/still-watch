@@ -514,22 +514,57 @@ function opening(x, y, w, h, s, m) {
     boat.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wire));
   });
 })();
-/* stern planes, their guards and the rudder, mostly under water */
-[-1, 1].forEach((s) => {
-  const P = [
-      [-36.4, s * 0.3],
-      [-35.4, s * 3.3],
-      [-33.2, s * 3.3],
-      [-28.4, s * 1.4],
-      [-33, s * 0.6],
-    ],
-    pos = [],
-    idx = [];
-  P.forEach(([x, z]) => pos.push(x, -2.2, z));
-  for (let i = 1; i < P.length - 1; i++) idx.push(0, i, i + 1);
-  mesh(pos, idx, M.fin);
-});
-add(new THREE.BoxGeometry(2.4, 2.2, 0.16), M.fin, -37, -1.9, 0);
+/* the stern, laid out as in the CAD model: on each side a fixed fin at shaft height ahead of the screw, and
+   on the centreline a skeg that carries the moving planes (built with the other moving parts) and the rudder */
+const STERN_Y = -3.32;
+/* a streamlined plate: point(u, c, face) gives a spot u of the way across, c of the way back, on either face */
+function finPlate(point, m, parent) {
+  const NU = 12,
+    NC = 14,
+    rows = Array.from({ length: NU + 1 }, (_, i) =>
+      Array.from({ length: NC * 2 + 1 }, (_, j) =>
+        point(i / NU, (j <= NC ? j : NC * 2 - j) / NC, j <= NC ? 1 : -1),
+      ),
+    );
+  return strip(rows, m, parent);
+}
+/* half thickness from the leading edge to the trailing one */
+const section2 = (c) => 2.6 * Math.sqrt(c) * (1 - c);
+[-1, 1].forEach((s) =>
+  finPlate((u, c, face) => {
+    const x = lerp(lerp(-27.5, -30.6, u) - 0.5 * Math.max(0, u - 0.8), -31.95 + 0.1 * u * u * u, c),
+      root = Math.max(0.1, sideZ(x, STERN_Y) - 0.08),
+      y = STERN_Y + clamp((x + 31.9) / 3.5, 0, 1) * 0.14;
+    return [x, y + face * 0.13 * (1 - 0.75 * u) * section2(c), s * lerp(root, 3.15, u)];
+  }, M.fin),
+);
+{
+  const rows = Array.from({ length: 17 }, (_, i) => {
+    const x = lerp(-35.75, -30.3, i / 16),
+      top = keelY(x) + 0.25;
+    return { x, top, low: Math.min(top, -3.5), w: lerp(0.09, 0.17, i / 16) };
+  });
+  [-1, 1].forEach((s) =>
+    strip(
+      rows.map((r) => [
+        [r.x, r.top, s * r.w],
+        [r.x, r.low, s * r.w],
+      ]),
+      M.fin,
+    ),
+  );
+  strip(
+    rows.map((r) => [
+      [r.x, r.low, -r.w],
+      [r.x, r.low, r.w],
+    ]),
+    M.fin,
+  );
+}
+finPlate((u, c, face) => {
+  const aft = -38.15 + 0.8 * Math.pow(1 - u, 4);
+  return [lerp(-35.8, aft, c), lerp(-3.55, -0.85, u), face * 0.12 * section2(c)];
+}, M.fin);
 
 /* the tower: a long fairing with a rounded upright front, a straight sloping tail
    and a raised bridge between two flat-topped gun turrets */
