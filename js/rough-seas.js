@@ -16,6 +16,24 @@ function orderSpeed() {
   const kn = sub.knots(state.speed, rough.eased ? EASE : 1);
   return inCompany() && sub.d < 8 ? Math.min(kn, 4) : kn; /* slow and steady while keeping station */
 }
+/* she never holds quite the same speed: waves check and release her on the surface, less and less as she goes
+   down, where only a slow drift from currents and trim is left. The rates are whole turns in the 10000 s clock,
+   so nothing jumps when it wraps. */
+function surge() {
+  const w = (turns, phase) => Math.sin((T * turns * TAU) / 10000 + phase);
+  const felt = Math.exp(-Math.max(0, sub.d - DRAFT) / 12);
+  const waves = w(1321, 0) * 0.6 + w(2083, 1.7) * 0.4,
+    drift = w(271, 0.6) * 0.6 + w(113, 2) * 0.4;
+  return waves * felt * (0.015 + 0.02 * Math.min(wx.sea, 1) + 0.06 * heavy(wx.sea)) + drift * 0.018;
+}
+/* her head wanders in the same way, in degrees: waves shove it about and the helmsman brings it back */
+function yaw() {
+  const w = (turns, phase) => Math.sin((T * turns * TAU) / 10000 + phase);
+  const felt = Math.exp(-Math.max(0, sub.d - DRAFT) / 12);
+  const waves = w(1103, 0.9) * 0.6 + w(1747, 2.8) * 0.4,
+    drift = w(79, 0) * 0.7 + w(191, 4.1) * 0.3;
+  return waves * felt * (0.6 + 0.8 * Math.min(wx.sea, 1) + 3 * heavy(wx.sea)) + drift * 1.5;
+}
 function stepRough(dt) {
   const h = heavy(wx.sea),
     up = sub.d < 8 && sub.below < 0.05;

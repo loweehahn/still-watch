@@ -22,7 +22,7 @@ function frame(now) {
     revs += (o - revs) * (1 - Math.exp(-dt / (sub.d > 9 ? 9 : 4)));
   }
   stepRough(dt);
-  speed = revs * (1 - rough.loss);
+  speed = revs * (1 - rough.loss) * (1 + surge());
   const before = state.hour;
   state.hour = state.rate === "My clock" ? nowHour() : (state.hour + dt * RATES[state.rate]) % 24;
   if (state.rate === "My clock") state.date = today();
@@ -301,7 +301,7 @@ function frame(now) {
   readAge += dt;
   if (readAge > 0.25) {
     readAge = 0;
-    heading = (course + Math.sin(T * 0.05) * 2 + 360) % 360;
+    heading = (course + yaw() + 360) % 360;
     $("rHead").textContent = Math.round(heading) + "\u00b0";
     $("rSpeed").textContent = speed.toFixed(1) + " kn";
     $("rSea").textContent =
