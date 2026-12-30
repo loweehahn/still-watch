@@ -157,6 +157,22 @@ function hide(v) {
   if (!v) wake();
 }
 $("bHide").onclick = () => hide(true);
+function fold(v) {
+  state.folded = v;
+  $("dock").classList.toggle("folded", v);
+  $("bDock").setAttribute("aria-expanded", !v);
+  $("bDock").textContent = v ? "Show controls" : "Hide controls";
+}
+$("bDock").onclick = () => {
+  fold(!state.folded);
+  save();
+};
+fold(!!state.folded);
+/* the log and the button sit just above the controls, whatever height they are */
+new ResizeObserver(() => {
+  const h = $("dock").offsetHeight;
+  document.body.style.setProperty("--dock", (h ? h + 28 : 60) + "px");
+}).observe($("dock"));
 addEventListener("keydown", (e) => {
   if (e.target.id === "metPlace") {
     wake();

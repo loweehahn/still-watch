@@ -24,6 +24,7 @@ const LIVE = Object.assign({}, WEATHER.Fair); /* replaced by each weather report
 const VIEWS = ["Drift", "Orbit", "Tower", "Bridge", "Waterline", "Gull", "Periscope", "Screws", "Rendezvous"];
 const state = {
   view: "Orbit",
+  folded: false,
   weather: "Fair",
   speed: "Half",
   surfaceSpeed: "" /* the engine order to go back to when she surfaces */,

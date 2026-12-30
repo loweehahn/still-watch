@@ -296,7 +296,7 @@ function frame(now) {
   LENS.gulls = gulls.map((b) => b.g.visible);
   setSide(camUnder);
   const wantLift =
-    innerWidth < 760 && !document.body.classList.contains("idle") ? $("dock").offsetHeight * 0.45 : 0;
+    innerWidth < 760 && !document.body.classList.contains("bare") ? $("dock").offsetHeight * 0.45 : 0;
   if (Math.abs(wantLift - lift) > 0.5 || sized) {
     lift += (wantLift - lift) * (sized ? 1 : 1 - Math.exp(-dt * 3));
     sized = false;

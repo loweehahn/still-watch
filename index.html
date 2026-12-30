@@ -68,7 +68,7 @@
           </div>
         </div>
         <div class="group" role="group" aria-label="On board">
-          <p>On board</p>
+          <p id="aboard">On board</p>
           <div class="stats">
             <div><span>Battery</span><b id="rBatt">100%</b></div>
             <div><span>Oxygen</span><b id="rO2">20.9%</b></div>
@@ -185,6 +185,7 @@
         >
       </div>
     </div>
+    <button class="hud" id="bDock" aria-controls="dock" aria-expanded="true">Hide controls</button>
 
     <div id="fail">
       This scene needs WebGPU or WebGL 2 and the 3D library, and one of them did not load. Reload the page, or

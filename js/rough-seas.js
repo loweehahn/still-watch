@@ -232,6 +232,10 @@ function showPlant() {
   else if (!airing && (sub.lime <= 0 || sub.oxy <= 0))
     t += " Air stores spent, so it is going stale. The supply boat brings more.";
   if (sub.food <= 0) t += " The larder is empty. The supply boat brings more.";
+  /* the same conditions as in the diving model: diesels turning, oil to burn and room in the tanks */
+  const still = sub.engine !== "electric" && !sub.valve && sub.fuel > 0 && sub.water < 0.999;
+  if (still) t += " The still is running, slowing the fall in water.";
+  $("aboard").textContent = still ? "On board \u00b7 still running" : "On board";
   if (sub.water <= 0) t += " The water tanks are dry. Run the diesels or call the supply boat.";
   $("rWater").textContent = waterPct() + "%";
   $("rWater").style.color = sub.water < 0.15 ? "#ff9b7a" : "";
