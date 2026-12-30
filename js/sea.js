@@ -285,14 +285,13 @@ function stepSea(dt) {
   waitA += dt;
   waitB += dt;
   seaTurn ^= 1;
-  const both = !dt || dt > 0.025; /* at 30 frames a second, each sea is rebuilt every frame as before */
   /* whitecaps only break once the sea gets up */
-  if (seaTurn || both) {
+  if (seaTurn || !dt) {
     seaA.step(seaT, wx.sea, waitA, lerp(-0.2, 0.76, smooth(0.75, 1.9, wx.sea)));
     waitA = 0;
     texDisp.needsUpdate = texNrmA.needsUpdate = true;
   }
-  if (!seaTurn || both) {
+  if (!seaTurn || !dt) {
     seaB.step(seaT, 0.25 + wx.wind * 1.05 + wx.rain * 0.25, waitB, lerp(-0.4, 0.22, smooth(0.8, 2, wx.sea)));
     waitB = 0;
     texNrmB.needsUpdate = true;
