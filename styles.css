@@ -268,6 +268,19 @@ button[aria-disabled="true"] {
   cursor: default;
   border-color: var(--line);
 }
+#readout .trend {
+  margin-left: 3px;
+  font-style: normal;
+  font-size: 7px;
+  letter-spacing: -1px;
+  vertical-align: middle;
+}
+#readout .trend.better {
+  color: #6fd48a;
+}
+#readout .trend.worse {
+  color: #ff7d6b;
+}
 /* folds the lower panel away and brings it back */
 #bDock {
   right: 16px;
@@ -459,6 +472,15 @@ button[aria-disabled="true"] {
   }
   #readout .stats div {
     min-width: 0;
+    position: relative;
+    padding-bottom: 6px;
+  }
+  #readout .trend {
+    position: absolute; /* under the figure: there is no room beside it */
+    left: 0;
+    bottom: -1px;
+    margin: 0;
+    line-height: 7px;
   }
   #readout .stats div:has(#rMoon),
   #readout .stats div:has(#rTime) {

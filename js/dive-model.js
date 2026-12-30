@@ -60,7 +60,8 @@ const FOOD_DAYS = 80; /* provisions for the crew. An estimate: the study gives t
 const WATER_L = 6000,
   DRINK = (CREW * 4) / 24,
   STILL = 120 / 24,
-  STILL_OIL = 2; /* litres an hour, litres an hour, kilograms of oil an hour */
+  STILL_OIL = 2,
+  PUMP_OIL = 20; /* litres an hour, litres an hour, kilograms of oil an hour */
 const BLOW_NEED = 0.3,
   BLOW_COST = 0.4,
   PUMP = 1; /* shares of a full charge; PUMP is per hour */
@@ -114,13 +115,16 @@ function makeDive(o) {
     return RUN[s.engine][order] * (s.engine === "diesel" ? ease : 1);
   };
   /* what the motors or diesels use, and put back, over some hours at a speed */
+  s.hours = 0; /* ship time the model has run, for judging how fast things change */
   s.power = (kn, hours, tell) => {
+    s.hours += hours;
     s.run += kn * KM * hours;
     if (s.engine === "electric") {
       s.batt = Math.max(0, s.batt - drainAt(kn) * hours);
       return;
     }
     if (s.valve) return;
+    if (s.airing && s.air < 1) s.fuel = Math.max(0, s.fuel - (PUMP_OIL * hours) / (FUEL_T * 1000));
     if (s.water < 1 && s.fuel > 0) {
       /* the still runs off the diesels */
       s.water = Math.min(1, s.water + (STILL * hours) / WATER_L);

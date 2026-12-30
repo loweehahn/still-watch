@@ -164,6 +164,44 @@ const span = (h) =>
       : h >= 1 / 30
         ? Math.round(h * 60) + " min"
         : "under 2 min";
+/* One to four small arrows after a figure, up or down as it is changing: the more, the faster. Each row is
+   the element, its name, the reading, and the rates per hour of ship time at which one, two, three and four
+   arrows begin. */
+const TRENDS = [
+  ["rBatt", "Battery", () => sub.batt, [0.001, 0.006, 0.04, 0.3]],
+  ["rO2", "Oxygen", () => sub.o2, [0.02, 0.2, 1, 4]],
+  ["rCO2", "Carbon dioxide", () => sub.co2, [0.02, 0.2, 1, 4]],
+  ["rAir", "Compressed air", () => sub.air, [0.01, 0.1, 0.5, 2]],
+  ["rWater", "Water", () => sub.water, [0.0002, 0.001, 0.01, 0.1]],
+  ["rFuel", "Fuel", () => sub.fuel, [0.00001, 0.00024, 0.0006, 0.0014]],
+  ["rFood", "Food", () => sub.food, [0.0001, 0.001, 0.01, 0.1]],
+  ["rStores", "Air stores", () => Math.min(sub.lime, sub.oxy), [0.0005, 0.005, 0.02, 0.1]],
+].map(([id, name, read, steps]) => ({ id, name, read, steps, was: null, at: 0, n: 0, up: false }));
+function trends() {
+  TRENDS.forEach((t) => {
+    const v = t.read(),
+      hours = sub.hours - t.at;
+    if (t.was === null || hours > 0) {
+      const rate = t.was === null ? 0 : (v - t.was) / hours;
+      t.n = t.steps.filter((from) => Math.abs(rate) >= from).length;
+      t.up = rate > 0;
+      t.was = v;
+      t.at = sub.hours;
+    }
+    if (!t.n) return;
+    const mark = document.createElement("i");
+    /* green for getting better, red for getting worse: only carbon dioxide is better for falling */
+    mark.className = "trend " + (t.up === (t.id !== "rCO2") ? "better" : "worse");
+    mark.textContent = (t.up ? "\u25b2" : "\u25bc").repeat(t.n);
+    mark.title =
+      t.name +
+      (t.up ? " going up " : " going down ") +
+      ["slowly", "steadily", "quickly", "very fast"][t.n - 1];
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", mark.title);
+    $(t.id).append(mark);
+  });
+}
 function showPlant() {
   const pct = sub.batt * 100,
     atPD = state.dive === "Periscope depth" && sub.tanks >= 1 && Math.abs(sub.d - PERISCOPE) < 1.6;
@@ -249,6 +287,7 @@ function showPlant() {
   const oil = sub.fuel * 100;
   $("rFuel").textContent = (oil < 10 ? oil.toFixed(1) : oil < 100 ? Math.floor(oil) : 100) + "%";
   $("rFuel").style.color = oil < 15 ? "#ff9b7a" : "";
+  trends();
   showMeet();
   $("plant").textContent =
     (sub.phase === "surfaced" || sub.phase === "submerged"
