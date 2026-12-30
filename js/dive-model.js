@@ -6,6 +6,7 @@
    365 miles at 5 kn or 110 miles at 10 kn, and a 1 h 8 min discharge at full power (about 16.5 kn).
    Design depth 135 m. Valve timings and the hotel load are estimates. The study says the planned negative
    (quick-dive) tank was dropped, so she has none. */
+const KM = 1.852; /* kilometres in a nautical mile */
 const DRAFT = 6.25,
   PERISCOPE = 15,
   DESIGN = 135,
@@ -114,6 +115,7 @@ function makeDive(o) {
   };
   /* what the motors or diesels use, and put back, over some hours at a speed */
   s.power = (kn, hours, tell) => {
+    s.run += kn * KM * hours;
     if (s.engine === "electric") {
       s.batt = Math.max(0, s.batt - drainAt(kn) * hours);
       return;
@@ -142,6 +144,7 @@ function makeDive(o) {
   s.oxy = given(o.oxy, 1);
   s.food = given(o.food, 1);
   s.water = given(o.water, 1);
+  s.run = given(o.run, 0); /* km through the water since the supply boat last came */
   s.foul = s.stuffy = false;
   /* open hatch or snorkel airs the boat in minutes; shut down, absorbers hold CO2 at 1% and bottles hold oxygen at 19% */
   s.breathe = (hours) => {

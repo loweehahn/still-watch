@@ -14,6 +14,7 @@ const AIR = {
   air: [0, 1, 1],
   food: [0, 1, 1],
   water: [0, 1, 1],
+  run: [0, 1e9, 0],
 };
 Object.entries(AIR).forEach(([k, [lo, hi, d]]) => {
   state[k] = Number.isFinite(state[k]) ? clamp(state[k], lo, hi) : d;
@@ -29,6 +30,7 @@ const sub = makeDive({
   air: state.air,
   food: state.food,
   water: state.water,
+  run: state.run,
   depth: state.dive === "Surface" ? 0 : wantDepth(),
 });
 cam.under = sub.d > 11.5; /* open where she already is, without swooping down */

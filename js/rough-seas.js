@@ -202,7 +202,7 @@ function showPlant() {
       "% an hour, " +
       span(left) +
       " left" +
-      (speed > 0.3 ? ", about " + Math.round(left * speed) + " miles" : "") +
+      (speed > 0.3 ? ", about " + Math.round(left * speed * KM) + " km" : "") +
       ".";
   } else if (sub.valve) t = "Snorkel valve shut by a wave. Diesels breathing the boat's own air.";
   else {
@@ -235,6 +235,7 @@ function showPlant() {
   if (sub.water <= 0) t += " The water tanks are dry. Run the diesels or call the supply boat.";
   $("rWater").textContent = waterPct() + "%";
   $("rWater").style.color = sub.water < 0.15 ? "#ff9b7a" : "";
+  $("rRun").textContent = Math.floor(sub.run).toLocaleString("en-GB") + " km";
   $("rStores").textContent = storesLeft() + "%";
   $("rStores").style.color = storesLeft() < 20 ? "#ff9b7a" : "";
   $("rFood").textContent = foodPct() + "%";

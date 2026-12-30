@@ -490,6 +490,7 @@ function stepMeet(dt, hours) {
         if (m.t >= SECS.rig) {
           m.got = sub.fuel;
           sub.lime = sub.oxy = sub.food = sub.water = 1;
+          sub.run = 0;
           next("pump", "Hose connected. Pumping fuel. Fresh food, water and air stores come over too.");
         }
       } else if (m.phase === "pump") {
