@@ -15,10 +15,11 @@ const sealife = (function () {
     scene.add(a.g);
     return a;
   };
+  /* hidden: true keeps an animal and its code, but it never calls */
   const animals = [
-    make("whale", creatures.whale(), { life: 66, first: 14, every: [150, 320], scale: 1.2 }),
+    make("whale", creatures.whale(), { life: 66, first: 14, every: [150, 320], scale: 1.2, hidden: true }),
     make("shark", creatures.shark(), { life: 60, first: 26, every: [110, 260], scale: 1.8 }),
-    make("turtle", creatures.turtle(), { life: 48, first: 6, every: [70, 180], scale: 2.1 }),
+    make("turtle", creatures.turtle(), { life: 48, first: 6, every: [70, 180], scale: 2.1, hidden: true }),
   ];
   animals.forEach((a) => {
     a.g.scale.setScalar(a.scale);
@@ -201,6 +202,7 @@ const sealife = (function () {
 
   function step(dt) {
     animals.forEach((a) => {
+      if (a.hidden) return;
       if (a.t === null) {
         a.next -= dt;
         if (a.next > 0) return;
