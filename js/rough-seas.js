@@ -7,9 +7,13 @@ const heavy = (sea) => smooth(0.95, 2.1, sea); /* 0 in a slight sea, 1 in a heav
 function captainEases(sea, from) {
   return state.captain !== false && heavy(sea) > from && (state.speed === "Half" || state.speed === "Full");
 }
-/* lying stopped for the visiting, whatever the engine order says */
+/* lying stopped from passing the hose until the visitors are home, whatever the engine order says */
 function hoveTo() {
-  return !!state.meet && ["company", "recall"].includes(state.meet.phase) && state.dive === "Surface";
+  return (
+    !!state.meet &&
+    ["rig", "pump", "cast", "company", "recall"].includes(state.meet.phase) &&
+    state.dive === "Surface"
+  );
 }
 function orderSpeed() {
   if (hoveTo()) return 0;

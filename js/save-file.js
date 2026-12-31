@@ -48,6 +48,7 @@ function readSave(text) {
   pick("rate", Object.keys(RATES));
   pick("dive", ["Surface", "Periscope depth", "Set depth"]);
   num("hour", 0, 24);
+  num("course", 0, 360);
   if (isDate(from.date)) to.date = from.date;
   num("depth", 20, DESIGN);
   num("batt", 0, 1);

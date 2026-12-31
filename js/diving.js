@@ -165,7 +165,11 @@ function catchUp(seconds) {
   if ((end.flat || end.foul) && state.dive !== "Surface") order("Surface");
   const m = state.meet;
   if (m && m.phase === "passage") {
-    m.left = Math.max(0, m.left - (COW_KN * seconds) / 3600); /* she comes up and waits for us */
+    const kn = sub.knots(hoveTo() ? "Stop" : state.speed, 1);
+    m.left = Math.max(
+      0,
+      m.left - (cowGain(kn, m.toward) * seconds) / 3600,
+    ); /* she comes up and waits for us */
     if (m.left <= 0.05) {
       m.phase = "wait";
       m.t = 0;
