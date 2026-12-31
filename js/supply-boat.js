@@ -2,7 +2,7 @@
 /* ---------- the Milk Cow: the Pelican, modelled on the German Type XIV supply boat (U-459 and her sisters) ----------
    She shadows us from well astern, on the surface in fair weather and at periscope depth when the sea gets up.
    Signal and she closes, takes station ahead and passes the hose. The real Type XIV supply boats were gone before
-   the Type XXI was at sea, so all this is make-believe. Transfer times are shortened. */
+   the Type XXI was at sea, so all this is make-believe. */
 const HOME_COURSE = 247,
   CLOSE = ["approach", "rig", "pump", "cast", "company", "recall"],
   PHASES = ["passage", "wait"].concat(CLOSE, ["leave"]),
@@ -12,14 +12,44 @@ const HOME_COURSE = 247,
   TURN_RATE = 3; /* degrees a second as we come about */
 /* once we have turned to meet her our own speed adds to hers; lying stopped, she has it all to do */
 const cowGain = (kn, toward) => COW_KN + (toward ? kn : 0);
-const SECS = { approach: 60, rig: 35, pump: 90, cast: 20, recall: 25, leave: 45 };
+/* Work alongside runs in real time. No source gives exact figures, so these are estimates of a day's work at sea:
+   rigging and casting off the hose, then everything coming over at once. FILL is the time from empty to full:
+   oil and water by hose, food and air stores by hand in the dinghy. */
+const SECS = { approach: 60, rig: 1200, cast: 900, recall: 900 /* at the very longest */, leave: 45 };
+const FILL = { fuel: 3 * 3600, water: 1800, food: 4 * 3600, lime: 3600, oxy: 3600 };
+const RIG_SHOW = 35,
+  CAST_SHOW = 20; /* the part of each that there is something to watch */
+/* seconds until the last of it is aboard */
+const fillLeft = () => Math.max(...Object.keys(FILL).map((k) => (1 - sub[k]) * FILL[k]));
+function takeAboard(seconds) {
+  Object.keys(FILL).forEach((k) => (sub[k] = Math.min(1, sub[k] + seconds / FILL[k])));
+  state.fuel = sub.fuel;
+}
+/* the meeting carries on while nobody is watching, so long as we stayed up for it */
+function meetAway(seconds) {
+  const m = state.meet;
+  if (!m || state.dive !== "Surface") return;
+  const after = { wait: "approach", approach: "rig", rig: "pump", pump: "cast", cast: "company" };
+  const to = (phase) => Object.assign(m, { phase, t: 0, told: "" });
+  if (m.phase === "wait" && wx.sea < 1.3) to("approach");
+  while (seconds > 0 && m.phase !== "wait" && after[m.phase]) {
+    const need = m.phase === "pump" ? fillLeft() : SECS[m.phase] - m.t,
+      use = Math.min(seconds, Math.max(0, need));
+    if (m.phase === "pump") takeAboard(use);
+    m.t += use;
+    seconds -= use;
+    if (use < need) break;
+    if (m.phase === "rig") sub.run = 0;
+    to(after[m.phase]);
+  }
+}
 function checkMeet(m) {
   if (!m || !PHASES.includes(m.phase)) return null;
   const n = (v, lo, hi, d) => (Number.isFinite(v) ? clamp(v, lo, hi) : d);
   return {
     phase: m.phase,
     left: n(m.left, 0, GAP, 0),
-    t: n(m.t, 0, 120, 0),
+    t: n(m.t, 0, 6 * 3600, 0),
     got: n(m.got, 0, 1, 1),
     told: "",
     doctor: m.doctor === true,
@@ -347,7 +377,7 @@ const cow = (function () {
     if (haul && (haul.t += dt) >= HAUL) haul = null;
   }
   function lay(ph, t) {
-    const r = ph === "rig" ? clamp(t / SECS.rig, 0, 1) : 0,
+    const r = ph === "rig" ? clamp(t / RIG_SHOW, 0, 1) : 0,
       going = r < ROW,
       s = smooth(0, 1, going ? r / ROW : (r - ROW) / (1 - ROW));
     const reach = haul
@@ -359,7 +389,7 @@ const cow = (function () {
         : ph === "pump"
           ? 1
           : ph === "cast"
-            ? 1 - t / SECS.cast
+            ? 1 - clamp(t / CAST_SHOW, 0, 1)
             : 0;
     hose.visible = reach > 0.02;
     /* launched as she closes, then about until the visiting takes her over */
@@ -410,15 +440,15 @@ const cow = (function () {
         .lerp(home, smooth(0, 1, haul.t / HAUL));
     } else if (ph === "rig" && going) {
       at = home.clone().lerp(curve.getPoint(Math.max(0.03, reach)), smooth(0, 0.3, reach));
-    } else if (ph === "rig" || (ph === "pump" && t + (1 - ROW) * SECS.rig < HOMEWARD)) {
-      /* an easy pull back, carrying on after the pumping has started */
-      const back = ph === "rig" ? t - ROW * SECS.rig : t + (1 - ROW) * SECS.rig;
+    } else if (ph === "rig") {
+      /* an easy pull back */
+      const back = t - ROW * RIG_SHOW;
       at = stop.clone().lerp(home, smooth(0, 1, back / HOMEWARD));
       to = home;
     } else if (ph === "cast") {
       /* along her side to where the visits start from */
       to = V3(g.position.x + 4.8, 0, g.position.z + 6.4);
-      at = home.clone().lerp(to, smooth(0, 1, t / SECS.cast));
+      at = home.clone().lerp(to, smooth(0, 1, t / CAST_SHOW));
     }
     dinghy.position.set(at.x, waveHeight(at.x, at.z), at.z);
     if (Math.hypot(to.x - at.x, to.z - at.z) > 0.5)
@@ -461,7 +491,8 @@ const cow = (function () {
       fresh = false;
     } else if (under !== was)
       log(under ? "Pelican slips under to ride out the sea." : "Pelican is coming to the surface.");
-    deep += clamp((under && !haul ? 1 : 0) - deep, -dt / 25, dt / 25);
+    /* she stays up until her men are home */
+    deep += clamp((under && !haul && ph !== "recall" ? 1 : 0) - deep, -dt / 25, dt / 25);
     crewmen.forEach((c) => (c.visible = deep < 0.2));
 
     /* across faster than along, so that dropping astern she draws well clear of us first */
@@ -592,7 +623,7 @@ function stepMeet(dt, hours) {
       else if (!calm) next("recall", "Sea getting up. Visitors back to their boats.");
     } else if (m.phase === "recall") {
       m.t += dt;
-      if (m.t >= SECS.recall || sub.below > 0.5)
+      if (social.home() || m.t >= SECS.recall || sub.below > 0.5)
         next("leave", "Pelican dips her flag and drops back astern.");
     } else if (m.phase === "leave") {
       m.t += dt;
@@ -610,18 +641,13 @@ function stepMeet(dt, hours) {
           next("rig", "Line across. Both boats stop engines. Hauling the hose aboard.");
       } else if (m.phase === "rig") {
         if (m.t >= SECS.rig) {
-          m.got = sub.fuel;
-          sub.lime = sub.oxy = sub.food = sub.water = 1;
           sub.run = 0;
-          next("pump", "Hose connected. Pumping fuel. Fresh food, water and air stores come over too.");
+          next("pump", "Hose connected. Oil and water by hose, food and air stores by dinghy.");
           log("Fresh bread from the Pelican's bakery, still warm.");
         }
       } else if (m.phase === "pump") {
-        sub.fuel = Math.min(1, m.got + ((1 - m.got) * m.t) / SECS.pump);
-        if (m.t >= SECS.pump) {
-          sub.fuel = 1;
-          next("cast", "Bunkers full. Casting off.");
-        }
+        takeAboard(dt);
+        if (!fillLeft()) next("cast", "All stores aboard and bunkers full. Casting off.");
       } else if (m.t >= SECS.cast)
         next("company", "Hose stowed. Both boats lie together. Dinghy away for visiting.");
       state.fuel = sub.fuel;
@@ -634,7 +660,7 @@ const MEETING = {
   wait: "Pelican standing by.",
   approach: "Closing the Pelican.",
   rig: "Passing the hose.",
-  pump: "Taking on fuel.",
+  pump: "Resupplying.",
   cast: "Casting off.",
   company: "In company with the Pelican, both boats stopped.",
   recall: "Visitors going back.",
@@ -643,6 +669,7 @@ const MEETING = {
 function meetText() {
   const m = state.meet;
   if (!m) return "";
+  if (m.phase === "pump") return "Resupplying, " + span(fillLeft() / 3600) + " to go.";
   if (m.phase !== "passage") return MEETING[m.phase];
   return (
     (m.toward ? "Closing the Milk Cow, " : "Milk Cow closing from astern, ") +

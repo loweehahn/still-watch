@@ -45,7 +45,7 @@ let sinkY = DRAFT - sub.d,
   camUnder = false;
 const TOLD = {
   alarm: ["Alarm! Clear the bridge.", "klaxon"],
-  vents: ["Hatch shut, diesels stopped. Main vents open.", "rush"],
+  vents: ["Diesels stopped. Main vents open as the watch comes down.", "rush"],
   under: ["All tanks flooded. She is under.", 0],
   look: ["Periscope up. Taking a slow look round.", 0],
   blow: ["Blow main ballast.", "rush"],
@@ -155,10 +155,12 @@ function catchUp(seconds) {
     seconds = (Date.now() - kept.at) / 1000;
   }
   const before = sub.batt;
+  const hove = hoveTo();
+  meetAway(seconds); /* before the voyage, so that what came aboard is then used */
   const end = sub.away(
     seconds,
     { under: state.dive !== "Surface", depth: wantDepth(), snorkel: !!state.snort },
-    hoveTo() ? "Stop" : state.speed,
+    hove ? "Stop" : state.speed,
     captainEases(WEATHER[state.weather] ? WEATHER[state.weather].sea : wx.sea, 0.6) ? EASE : 1,
     state.surfaceSpeed || state.speed,
   );

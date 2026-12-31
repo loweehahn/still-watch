@@ -206,13 +206,15 @@ function makeDive(o) {
         if (!s.below) tell("alarm");
         s.below = Math.min(1, s.below + dt / CLEAR);
         s.phase = "clearing the bridge"; /* watch below, hatch shut, diesels stopped */
-        if (s.below >= 1) tell("vents");
-      } else if (s.tanks < 1) {
-        s.tanks = toward(s.tanks, 1, dt / 14);
+      }
+      /* the vents open while the last of the watch are still coming down: under in about 25 seconds */
+      if (s.below >= 0.35 && s.tanks < 1) {
+        if (!s.tanks) tell("vents");
+        s.tanks = toward(s.tanks, 1, dt / 10);
         s.flooding = true;
-        s.phase = "flooding tanks";
+        if (s.below >= 1) s.phase = "flooding tanks";
         if (s.tanks >= 1) tell("under");
-      } else {
+      } else if (s.below >= 1) {
         s.phase = Math.abs(aim - s.d) > 1.2 ? (aim > s.d ? "going deeper" : "coming up") : "submerged";
       }
     } else if (s.below || s.tanks) {
@@ -272,8 +274,8 @@ function makeDive(o) {
       wantPitch = (-vd / Math.max(U, 1)) * 1.05;
       wantTrim = Math.max(-12, Math.min(12, (vd - s.v) * 45 * (1 - bite * 0.6)));
     } else if (s.blowing && s.d > 8) wantPitch = 0.09;
-    /* she settles on an even keel until the deck is awash, then goes down with only a gentle bow-down angle */
-    wantPitch = Math.max(s.d < DRAFT + 1.7 ? 0 : -0.065, Math.min(0.21, wantPitch)) * bite;
+    /* she settles on an even keel until the deck is awash, then goes down with a modest bow-down angle */
+    wantPitch = Math.max(s.d < DRAFT + 1.7 ? 0 : -0.11, Math.min(0.21, wantPitch)) * bite;
     s.planes = toward(s.planes, Math.max(-1, Math.min(1, (wantPitch - s.pitch) * 9)), dt * 0.6);
     s.pitch += (wantPitch - s.pitch) * (1 - Math.exp(-dt / 5));
     s.trim = toward(s.trim, wantTrim, dt * 2.5);
@@ -281,7 +283,9 @@ function makeDive(o) {
 
     const sink = (s.tanks * BALLAST + s.trim - BALLAST * surfaceShare(s.d)) * 9.81;
     const lift = s.d > 8 ? 215 * U * (-s.pitch * U - s.v) : 0;
-    const drag = 180 * s.v * Math.abs(s.v) + (s.d < 11 ? 1500 : 60) * s.v;
+    const drag =
+      180 * s.v * Math.abs(s.v) +
+      (s.d < 11 ? (under ? 400 : 1500) : 60) /* flooding, she drops through the surface freely */ * s.v;
     s.v += ((sink + lift - drag) / (1819 * 1.9)) * dt;
     s.d += s.v * dt;
 
