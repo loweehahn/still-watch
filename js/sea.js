@@ -21,18 +21,18 @@ const WAVES = SWELL_BASE.map(([n, m, a]) => {
 /* Where the forecast has no sea data (inland, or too sheltered for it), a height in metres made up from the
    live wind (0 to 1) and rain (0 to 1). Real swell comes from distant storms: this is for the look of it. */
 const swellGuess = (wind, rain) => 0.35 + 1.6 * wind + 0.5 * rain;
-/* the Sea reading: the rougher of the wind sea and, in live weather, the swell (forecast, or the estimate) */
+/* the Sea reading: in live weather it follows the swell alone (forecast, or the estimate). The set
+   weathers have no swell of their own, so there it follows the wind sea. */
 function seaWord(sea) {
   const live = state.weather === "Live" && LIVE.swell;
   const swell = live
     ? live.height
     : state.weather === "Live" && LIVE.swell === null
       ? swellGuess(LIVE.wind, LIVE.rain)
-      : 0;
-  const level = (v, marks) => marks.filter((m) => v >= m).length;
-  return ["Smooth", "Slight", "Moderate", "Rough"][
-    Math.max(level(sea, [0.45, 0.95, 1.6]), level(swell, [0.7, 1.2, 1.8] /* metres */))
-  ];
+      : null;
+  const value = swell === null ? sea : swell;
+  const marks = swell === null ? [0.45, 0.95, 1.6] : [0.7, 1.2, 1.8]; /* the swell marks are metres */
+  return ["Smooth", "Slight", "Moderate", "Rough"][marks.filter((m) => value >= m).length];
 }
 /* what the three swells should be now. from: the compass bearing the swell comes from */
 function swellWanted() {
