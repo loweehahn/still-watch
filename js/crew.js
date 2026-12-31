@@ -294,6 +294,18 @@ const hatchLid = (function () {
     Math.PI / 2; /* hand wheel */
   return hinge;
 })();
+/* rungs up each side of the tower, so the climb has something under its hands and feet */
+[-1, 1].forEach((s) => {
+  const x = 2.6,
+    z = s * (towerHalf(x) + 0.06),
+    low = deckY(x),
+    high = YT + RIM;
+  [-0.19, 0.19].forEach((dx) =>
+    add(new THREE.CylinderGeometry(0.022, 0.022, high - low, 6), M.rail, x + dx, (low + high) / 2, z),
+  );
+  for (let y = low + 0.25; y < high; y += 0.3)
+    add(new THREE.CylinderGeometry(0.018, 0.018, 0.38, 6), M.rail, x, y, z).rotation.z = Math.PI / 2;
+});
 (function routes() {
   const at = (x, z, y) => V3(x, y === undefined ? deckFloor : y, z),
     deck = (x, z) => V3(x, deckY(x) + 0.03, z);
@@ -309,7 +321,7 @@ const hatchLid = (function () {
       here = to;
     };
     build(go, (to, pace) => go("walk", to, here.distanceTo(to) / pace));
-    go("hatch", at(HATCH.x, HATCH.z, deckFloor - 1.9), 1.3);
+    go("hatch", at(HATCH.x, HATCH.z, deckFloor - 1.95), 2.1);
     const total = list.reduce((n, l) => n + l.sec, 0);
     c.route = { list, total, by, rate: Math.max(1, total / by), t: null, was: 0, back: false };
   };
@@ -331,9 +343,9 @@ const hatchLid = (function () {
       if (c.sit) go("stand", deck(c.home.x, c.home.z - s * 0.3), 0.9);
       via.forEach(([x, z]) => walk(deck(x, s * z), pace));
       walk(deck(foot, s * out), pace);
-      go("climb", at(foot, s * out, YT + RIM + 0.06), 1.75);
-      go("over", at(foot, s * 1.0, YT + RIM + 0.06), 0.35);
-      go("over", at(foot, s * 0.82), 0.35);
+      go("climb", at(foot, s * out, YT + RIM + 0.06), 2.4);
+      go("over", at(foot, s * 1.0, YT + RIM + 0.06), 0.6);
+      go("over", at(foot, s * 0.82), 0.6);
       walk(HATCH.clone(), 2.2);
     });
   ladder(idlers[2], 8.1, 3, [
@@ -370,7 +382,10 @@ const bearing = (a, b) => Math.atan2(-(b.z - a.z), b.x - a.x); /* which way to f
 const turnTo = (a, b, k) => a + (((((b - a) % TAU) + TAU * 1.5) % TAU) - Math.PI) * k;
 /* puts one figure where it is `t` seconds along its route; 0 is its post, the end is out of sight below */
 function place(c, t) {
-  const R = c.route;
+  const R = c.route,
+    /* a figure that has just appeared, or been moved far in time, takes its pose at once */
+    jumped = !c.anim || !c.g.visible || Math.abs(t - R.was) > 0.5,
+    heading = c.g.rotation.y;
   if (t < R.was - 1e-5) R.back = true;
   else if (t > R.was + 1e-5) R.back = false;
   R.was = t;
@@ -404,7 +419,8 @@ function place(c, t) {
       u = clamp(left / L.sec, 0, 1),
       turn = R.back ? Math.PI : 0,
       last = i ? R.list[i - 1] : null;
-    c.g.position.lerpVectors(L.a, L.b, u);
+    /* settle into and out of each climb rather than starting and stopping dead */
+    c.g.position.lerpVectors(L.a, L.b, L.kind === "walk" ? u : lerp(u, smooth(0, 1, u), 0.6));
     const before =
       !last || last.kind === "stand"
         ? c.face
@@ -436,9 +452,10 @@ function place(c, t) {
         down = L.kind === "hatch",
         rise = down ? smooth(0, 0.25, u) : 1;
       [0, 1].forEach((n) => {
-        thigh[n] = (0.75 + swing(k, n) * 0.45) * rise;
-        knee[n] = (-1.2 - swing(k, n) * 0.4) * rise;
-        c.free[n].rotation.z = (2.45 + swing(k, 1 - n) * 0.35) * rise;
+        /* in the hatch there is no room to stick a knee out */
+        thigh[n] = ((down ? 0.3 : 0.75) + swing(k, n) * (down ? 0.25 : 0.45)) * rise;
+        knee[n] = ((down ? -0.55 : -1.2) - swing(k, n) * (down ? 0.3 : 0.4)) * rise;
+        c.free[n].rotation.z = ((down ? 1.7 : 2.45) + swing(k, 1 - n) * 0.35) * rise;
       });
       face = down ? turnTo(before, 0, smooth(0, 0.3, u)) : (Math.sign(L.a.z) * Math.PI) / 2;
     } else {
@@ -454,6 +471,15 @@ function place(c, t) {
     c.up.rotation.y = 0;
     c.head.rotation.y = 0;
   }
+  /* ease from one stance to the next: walking, climbing and stepping over blend into each other */
+  const want = [hip, ...thigh, ...knee, c.free[0].rotation.z, c.free[1].rotation.z],
+    ease = jumped ? 1 : 0.16;
+  c.anim = want.map((v, i) => (ease === 1 ? v : c.anim[i] + (v - c.anim[i]) * ease));
+  let z0, z1;
+  [hip, thigh[0], thigh[1], knee[0], knee[1], z0, z1] = c.anim;
+  c.free[0].rotation.z = z0;
+  c.free[1].rotation.z = z1;
+  if (!jumped) c.g.rotation.y = turnTo(heading, c.g.rotation.y, 0.25);
   c.up.position.y += hip - c.hip;
   c.legs.forEach((leg, n) => {
     leg.thigh.position.y = hip;

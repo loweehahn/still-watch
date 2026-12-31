@@ -19,6 +19,11 @@ const social = (function () {
     });
     c.g.visible = false;
     const legs = pts.slice(1).map((b, i) => ({ a: pts[i], b, d: pts[i].distanceTo(b) }));
+    /* first they climb the side from the dinghy */
+    const top = pts[0],
+      out = Math.sign(top.z),
+      foot = V3(top.x, ours ? 0.25 : 0.2, ours ? out * (deckHalf(top.x) + 1.5) : top.z + out * 0.9);
+    legs.unshift({ a: foot, b: top, d: foot.distanceTo(top), climb: true });
     people.push({
       c,
       ours,
@@ -92,7 +97,7 @@ const social = (function () {
   add(false, [...stern, [-19.9, 0.9]], [-18.9, 0], 9, stand("rest"), "talk");
   add(false, [...stern, [-19.6, -0.6]], [-18.8, 0.3], 12, stand("rest"), "talk");
 
-  function pose(p, walking) {
+  function pose(p, walking, climbing) {
     const c = p.c,
       sitting = c.sit && !walking,
       hip = walking ? STAND : c.hip,
@@ -113,6 +118,13 @@ const social = (function () {
       leg.knee.rotation.z = walking ? -Math.max(0, Math.cos(k + n * Math.PI)) * 0.9 : sitting ? SIT.knee : 0;
       if (walking) c.free[n].rotation.z = -swing * 0.42;
     });
+    if (climbing)
+      c.legs.forEach((leg, n) => {
+        const reach = Math.sin(p.s * 9 + n * Math.PI);
+        leg.thigh.rotation.z = 0.75 + reach * 0.45;
+        leg.knee.rotation.z = -1.2 - reach * 0.4;
+        c.free[n].rotation.z = 2.45 - reach * 0.35;
+      });
     if (talking) {
       c.free[1].rotation.z = 0.95 + Math.sin(T * 3.1 + c.seed) * 0.4;
       c.free[0].rotation.z = 0.3 + Math.sin(T * 2.3 + c.seed * 2) * 0.2;
@@ -173,8 +185,9 @@ const social = (function () {
     /* going down with the boat, they hurry */
     const hurry = state.dive === "Surface" ? 1 : 3;
     people.forEach((p) => {
-      if (staying && m.t > p.delay) p.s = Math.min(p.length, p.s + PACE * dt);
-      else if (!staying) p.s = Math.max(0, p.s - PACE * 1.3 * hurry * dt);
+      const slow = p.s < p.legs[0].d ? 0.4 : 1; /* a climb takes longer than a walk */
+      if (staying && m.t > p.delay) p.s = Math.min(p.length, p.s + PACE * slow * dt);
+      else if (!staying) p.s = Math.max(0, p.s - PACE * slow * 1.3 * hurry * dt);
       const gone = p.ours ? sub.below > 0.5 : cow.deep() >= 0.2;
       if (gone || (ph !== "company" && ph !== "recall")) p.s = 0;
       p.c.g.visible = p.s > 0;
@@ -183,10 +196,14 @@ const social = (function () {
         i = 0;
       while (i < p.legs.length - 1 && left > p.legs[i].d) left -= p.legs[i++].d;
       const leg = p.legs[i];
-      p.c.g.position.lerpVectors(leg.a, leg.b, clamp(left / leg.d, 0, 1));
+      const u = clamp(left / leg.d, 0, 1);
+      p.c.g.position.lerpVectors(leg.a, leg.b, u);
+      /* the side bulges, so a climber follows it round instead of passing through */
+      if (leg.climb) p.c.g.position.z += Math.sign(leg.b.z) * Math.sin(u * Math.PI) * 0.6;
       const walking = p.s < p.length;
-      p.c.g.rotation.y = walking ? bearing(leg.a, leg.b) + (staying ? 0 : Math.PI) : p.face;
-      pose(p, walking);
+      /* up or down the side, they always face the boat */
+      p.c.g.rotation.y = walking ? bearing(leg.a, leg.b) + (staying || leg.climb ? 0 : Math.PI) : p.face;
+      pose(p, walking, walking && leg.climb);
     });
     if (staying || ph === "recall") ferry(m.t);
     if (staying) {
