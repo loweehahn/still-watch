@@ -88,7 +88,7 @@ function updateCamera(dt) {
   /* the Pelican view looks a long way astern through a lens, as a lookout would */
   if (s === "Rendezvous" && cow.g.position.x < -150) fov = baseFov * 0.45;
   if (s === "Periscope") {
-    wantP.set(3.95, YT + 8.25, 0).applyMatrix4(boat.matrixWorld);
+    wantP.set(3.95, YT + 8.25 + hoist.attack.position.y, 0).applyMatrix4(boat.matrixWorld);
     const cp = Math.cos(cam.lookPitch * 0.5);
     fov = baseFov * 0.62; /* the horizon is held level by the operator */
     wantT.set(

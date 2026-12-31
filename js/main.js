@@ -90,7 +90,7 @@ function frame(now) {
   });
   stepDive(dt);
   const feel = Math.exp(-Math.max(0, sub.d - DRAFT) / 6); /* wave motion dies away with depth */
-  boat.position.y = sinkY + ride.p[0] * feel;
+  boat.position.y = sinkY - sunk() + ride.p[0] * feel; /* the depth on the dial is the depth drawn */
   boat.rotation.z = ride.p[1] * feel + sub.pitch;
   boat.rotation.x = ride.p[2] * feel;
   boat.updateMatrixWorld();

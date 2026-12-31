@@ -50,8 +50,10 @@ function heave() {
   const felt = Math.exp(-Math.max(0, sub.d - DRAFT) / 12);
   const waves = w(1237, 2.2) * 0.6 + w(1931, 0.4) * 0.4,
     drift = w(149, 1.1) * 0.6 + w(331, 3.3) * 0.4;
-  return waves * felt * (0.3 + 0.5 * Math.min(wx.sea, 1) + 1.5 * heavy(wx.sea)) + drift * 0.4;
+  return waves * felt * (0.3 + 0.5 * Math.min(wx.sea, 1) + 1.5 * heavy(wx.sea)) + drift * 0.6;
 }
+/* what of that shows: nothing on the surface, where the waves' own lift does the work */
+const sunk = () => heave() * smooth(7.2, 9, sub.d);
 function stepRough(dt) {
   const h = heavy(wx.sea),
     up = sub.d < 8 && sub.below < 0.05;
@@ -223,7 +225,7 @@ function trends() {
 function showPlant() {
   const pct = sub.batt * 100,
     atPD = state.dive === "Periscope depth" && sub.tanks >= 1 && Math.abs(sub.d - PERISCOPE) < 1.6;
-  $("rDepth").textContent = sub.d < 7.2 ? "Surface" : (sub.d + heave()).toFixed(1) + " m";
+  $("rDepth").textContent = sub.d < 7.2 ? "Surface" : (sub.d + sunk()).toFixed(1) + " m";
   $("rBatt").textContent = (pct < 10 ? pct.toFixed(1) : Math.round(pct)) + "%";
   $("rBatt").style.color = sub.batt < 0.2 ? "#ff9b7a" : "";
   $("depthOut").textContent = state.depth + " m";

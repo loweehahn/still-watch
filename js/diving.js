@@ -246,8 +246,18 @@ function stepDive(dt) {
     ((state.dive === "Periscope depth" && sub.d > 9 && !deep) ||
       (state.dive !== "Set depth" && Math.abs(sub.d - PERISCOPE) < 1.2));
   /* the Periscope view raises the one it looks through */
-  slide(hoist.attack, looking || (cam.shot === "Periscope" && scopeUp()) ? 0 : -5.1, 1.1);
-  slide(hoist.night, looking ? 1 : -4.4, 1.1); /* run well up, to clear the swell */
+  /* at periscope depth each is worked up and down with the sea, to show no more of itself than it must */
+  const ride = (g, x, top, clear, lo, hi) => {
+    const head = tmpP.set(x, YT + top + g.position.y, 0).applyMatrix4(boat.matrixWorld);
+    return clamp(g.position.y + waveHeight(head.x, head.z) + clear - head.y, lo, hi);
+  };
+  const eye = looking
+    ? ride(hoist.attack, 3.55, 8.1, 0.5, -2.5, 1.2)
+    : cam.shot === "Periscope" && scopeUp()
+      ? 0
+      : -5.1;
+  slide(hoist.attack, eye, looking ? 2.2 : 1.1);
+  slide(hoist.night, looking ? ride(hoist.night, 1.89, 7.32, 0.8, -1.5, 1.8) : -4.4, looking ? 2.2 : 1.1);
   slide(
     hoist.snorkel,
     sub.snort > 0 || (state.snort && state.dive === "Periscope depth" && Math.abs(sub.d - PERISCOPE) < 1.6)
