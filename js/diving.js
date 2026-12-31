@@ -162,16 +162,12 @@ function catchUp(seconds) {
     { under: state.dive !== "Surface", depth: wantDepth(), snorkel: !!state.snort },
     hove ? "Stop" : state.speed,
     captainEases(WEATHER[state.weather] ? WEATHER[state.weather].sea : wx.sea, 0.6) ? EASE : 1,
-    state.surfaceSpeed || state.speed,
+    hove ? "Stop" : state.surfaceSpeed || state.speed,
   );
   if ((end.flat || end.foul) && state.dive !== "Surface") order("Surface");
   const m = state.meet;
   if (m && m.phase === "passage") {
-    const kn = sub.knots(hoveTo() ? "Stop" : state.speed, 1);
-    m.left = Math.max(
-      0,
-      m.left - (cowGain(kn, m.toward) * seconds) / 3600,
-    ); /* she comes up and waits for us */
+    m.left = Math.max(0, m.left - (COW_KN * seconds) / 3600); /* she comes up and waits for us */
     if (m.left <= 0.05) {
       m.phase = "wait";
       m.t = 0;
@@ -268,7 +264,7 @@ function stepDive(dt) {
   rig.screws.forEach((s, i) => {
     s.rotation.x += (i ? 1 : -1) * dt * spin;
   });
-  rig.cav.step(dt, state.speed, revs, sub.d, rig.screws[1].rotation.x, camUnder || LENS.split);
+  rig.cav.step(dt, engineOrder(), revs, sub.d, rig.screws[1].rotation.x, camUnder || LENS.split);
   rig.planes.forEach((p) => {
     const out = clamp((sub.below - 0.6) * 2.5, 0, 1);
     p.g.visible = out > 0.02;

@@ -5,20 +5,26 @@ const RACE_FROM = 0.012,
 const EASE = 0.7; /* revolutions kept when the captain eases */
 const heavy = (sea) => smooth(0.95, 2.1, sea); /* 0 in a slight sea, 1 in a heavy swell */
 function captainEases(sea, from) {
-  return state.captain !== false && heavy(sea) > from && (state.speed === "Half" || state.speed === "Full");
-}
-/* lying stopped from passing the hose until the visitors are home, whatever the engine order says */
-function hoveTo() {
   return (
-    !!state.meet &&
-    ["rig", "pump", "cast", "company", "recall"].includes(state.meet.phase) &&
-    state.dive === "Surface"
+    state.captain !== false && heavy(sea) > from && (engineOrder() === "Half" || engineOrder() === "Full")
   );
 }
+/* from the call to the Milk Cow until parting, with everyone home, we lie stopped and the engine order is
+   held: state.speed is kept and takes effect again afterwards */
+function hoveTo() {
+  return !!state.meet && state.meet.phase !== "leave";
+}
+const engineOrder = () => (hoveTo() ? "Stop" : state.speed);
+function showOrder() {
+  Object.keys(SPEEDS).forEach((n) => {
+    const b = $("speed-" + n);
+    b.setAttribute("aria-pressed", n === engineOrder());
+    b.disabled = hoveTo();
+    b.title = hoveTo() ? "Engines are held while we meet the Milk Cow" : "";
+  });
+}
 function orderSpeed() {
-  if (hoveTo()) return 0;
-  const kn = sub.knots(state.speed, rough.eased ? EASE : 1);
-  return inCompany() && sub.d < 8 ? Math.min(kn, 4) : kn; /* slow and steady while keeping station */
+  return sub.knots(engineOrder(), rough.eased ? EASE : 1);
 }
 /* she never holds quite the same speed: waves check and release her on the surface, less and less as she goes
    down, where only a slow drift from currents and trim is left. The rates are whole turns in the 10000 s clock,
@@ -100,7 +106,7 @@ function order(n) {
 let lastDive = state.dive;
 function setOrder(name) {
   state.speed = name;
-  Object.keys(SPEEDS).forEach((n) => $("speed-" + n).setAttribute("aria-pressed", n === name));
+  showOrder();
 }
 function diveOrdered() {
   if (state.dive === "Surface" && sub.short()) {
@@ -129,10 +135,11 @@ function diveOrdered() {
   /* she goes under at slow ahead to spare the battery, and her surface order comes back when she does */
   if (state.dive !== "Surface" && lastDive === "Surface") {
     state.surfaceSpeed = state.speed;
-    if (state.speed !== "Slow") log("Motors to slow ahead to spare the battery.");
+    if (state.speed !== "Slow" && !hoveTo()) log("Motors to slow ahead to spare the battery.");
     setOrder("Slow");
   } else if (state.dive === "Surface" && lastDive !== "Surface" && state.surfaceSpeed) {
-    if (state.speed !== state.surfaceSpeed) log("Surface engine order restored: " + state.surfaceSpeed + ".");
+    if (state.speed !== state.surfaceSpeed && !hoveTo())
+      log("Surface engine order restored: " + state.surfaceSpeed + ".");
     setOrder(state.surfaceSpeed);
     state.surfaceSpeed = "";
   }

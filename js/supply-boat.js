@@ -1,17 +1,16 @@
 "use strict";
 /* ---------- the Milk Cow: the Pelican, modelled on the German Type XIV supply boat (U-459 and her sisters) ----------
    She shadows us from well astern, on the surface in fair weather and at periscope depth when the sea gets up.
-   Signal and she closes, takes station ahead and passes the hose. The real Type XIV supply boats were gone before
+   Signal and we lie stopped while she comes up, takes station ahead and passes the hose. The real Type XIV supply boats were gone before
    the Type XXI was at sea, so all this is make-believe. */
 const HOME_COURSE = 247,
   CLOSE = ["approach", "rig", "pump", "cast", "company", "recall"],
   PHASES = ["passage", "wait"].concat(CLOSE, ["leave"]),
   SHADOW = { x: -480, z: -170 } /* where she usually lies, in metres from us */,
-  GAP = 0.6 /* miles she has to make up when called */,
+  LIE_TO = { x: 110, z: -100 } /* where she waits before closing to pass the hose */,
+  GAP = 0.6 /* miles she has to make up when called, with us lying stopped */,
   COW_KN = 9 /* knots she makes towards us */,
-  TURN_RATE = 3; /* degrees a second as we come about */
-/* once we have turned to meet her our own speed adds to hers; lying stopped, she has it all to do */
-const cowGain = (kn, toward) => COW_KN + (toward ? kn : 0);
+  TURN_RATE = 3; /* degrees a second as we come round onto a new course */
 /* Work alongside runs in real time. No source gives exact figures, so these are estimates of a day's work at sea:
    rigging and casting off the hose, then everything coming over at once. FILL is the time from empty to full:
    oil and water by hose, food and air stores by hand in the dinghy. */
@@ -53,7 +52,6 @@ function checkMeet(m) {
     got: n(m.got, 0, 1, 1),
     told: "",
     doctor: m.doctor === true,
-    toward: m.toward === true /* did we come about to meet her? */,
   };
 }
 state.meet = checkMeet(state.meet);
@@ -63,9 +61,6 @@ state.course = course;
 const offCourse = () => ((state.course - course + 540) % 360) - 180;
 function steer(dt) {
   course = (course + clamp(offCourse(), -TURN_RATE * dt, TURN_RATE * dt) + 360) % 360;
-}
-function inCompany() {
-  return !!state.meet && (state.meet.phase === "wait" || CLOSE.includes(state.meet.phase));
 }
 
 const cow = (function () {
@@ -471,13 +466,10 @@ const cow = (function () {
     else if (shadowing)
       spot.set(SHADOW.x + Math.sin(T * 0.011) * 60, 0, SHADOW.z + Math.sin(T * 0.017 + 1) * 35);
     else if (ph === "passage") {
+      /* up from astern, out on our port side, to stand off ahead */
       const p = clamp(1 - m.left / GAP, 0, 1);
-      const x = lerp(SHADOW.x, m.toward ? -300 : 300, p),
-        z = lerp(SHADOW.z, m.toward ? 100 : -100, p) - Math.sin(p * Math.PI) * 50,
-        /* as we come about, she swings from our stern round to our bow */
-        round = m.toward ? Math.PI * (1 - Math.abs(offCourse()) / 180) : 0;
-      spot.set(x * Math.cos(round) - z * Math.sin(round), 0, x * Math.sin(round) + z * Math.cos(round));
-    } else if (ph === "wait") spot.set(300, 0, -100);
+      spot.set(lerp(SHADOW.x, LIE_TO.x, p), 0, lerp(SHADOW.z, LIE_TO.z, p) - Math.sin(p * Math.PI) * 50);
+    } else if (ph === "wait") spot.set(LIE_TO.x, 0, LIE_TO.z);
     else if (ph === "company" || ph === "recall") spot.set(4, 0, -22); /* abreast of us, for visiting */
     else spot.set(70, 0, -42); /* her stern abreast our bow, some 40 m off, as they refuelled */
 
@@ -509,12 +501,6 @@ const cow = (function () {
     /* at periscope depth only the head of the periscope breaks the surface */
     g.position.y = lerp(ride, ride - 9.8, deep);
     periscope.position.y = D + 3.5 + deep * 3.6;
-    /* bows on to us while we close each other, then round onto our course to take station */
-    const facing =
-      ph === "passage" && m.toward
-        ? Math.PI * (1 - Math.abs(offCourse()) / 180) * (1 - smooth(0.7, 1, 1 - m.left / GAP))
-        : 0;
-    g.rotation.y += (facing - g.rotation.y) * (1 - Math.exp(-dt / 4));
     g.rotation.z = lean * (1 - deep) - ((under ? 1 : 0) - deep) * 0.05;
     U.uCow.value.set(x, z, (1 - smooth(0.05, 0.5, deep)) * clamp(speed / 12, 0, 1));
     paddle(dt);
@@ -548,22 +534,17 @@ function callCow() {
     }
     log("Rendezvous cancelled. Pelican drops back astern.");
     state.meet = null;
+    logEngines();
     save();
     showMeet();
     return;
   }
-  const toward = RUN.diesel[state.speed] > 0; /* with engines stopped there is no coming about */
-  state.meet = { phase: "passage", left: GAP, t: 0, got: sub.fuel, told: "", toward };
-  if (toward) state.course = Math.round(course + 180) % 360;
-  log(
-    toward
-      ? "Signal sent. Pelican acknowledges. Coming about to meet her."
-      : "Signal sent. Pelican acknowledges and closes from astern.",
-  );
+  state.meet = { phase: "passage", left: GAP, t: 0, got: sub.fuel, told: "" };
+  log("Signal sent. Pelican acknowledges. Stopping engines to let her come up.");
   log(
     cow.under()
       ? "She will come up when the sea lets her."
-      : "About " + span(GAP / cowGain(speed, toward)) + " to take station ahead.",
+      : "About " + span(GAP / COW_KN) + " until she is up with us.",
   );
   save();
   showMeet();
@@ -582,6 +563,7 @@ function stepMeet(dt, hours) {
       m.told = "";
       if (text) log(text);
       if (phase === "leave") {
+        logEngines();
         state.course = Math.floor(Math.random() * 360);
         log("Setting a new course, " + String(state.course).padStart(3, "0") + "\u00b0.");
       }
@@ -595,21 +577,18 @@ function stepMeet(dt, hours) {
       }
     };
     if (m.phase === "passage") {
-      m.left = Math.max(0, m.left - cowGain(speed, m.toward) * hours);
+      m.left = Math.max(0, m.left - COW_KN * hours);
       if (m.left < GAP / 2 && m.told !== "seen" && !cow.under()) {
         m.told = "seen";
-        log(
-          m.toward
-            ? "Lookout: the Pelican is in sight ahead."
-            : "Lookout: the Pelican is coming up on our quarter.",
-        );
+        log("Lookout: the Pelican is coming up on our quarter.");
       }
       if (m.left <= 0.05) next("wait");
     } else if (m.phase === "wait") {
       if (!up) once("Pelican is standing by. Surface to take the hose.");
       else if (cow.under()) once("Pelican is lying submerged until the sea goes down.");
       else if (!calm) once("Too rough to pass a hose. Standing off until the sea goes down.");
-      else if (cow.deep() < 0.02) next("approach", "Closing astern of the Pelican. Hands to the foredeck.");
+      else if (cow.deep() < 0.02)
+        next("approach", "Pelican closing to pass the hose. Hands to the foredeck.");
     } else if (m.phase === "company") {
       /* she stays for as long as we like; only a dive or a rising sea sends everyone home */
       m.t += dt;
@@ -637,8 +616,7 @@ function stepMeet(dt, hours) {
       if (m.phase !== "cast" && (!up || !calm))
         next("wait", !up ? "Cast off! Hose slipped before diving." : "Sea getting up. Cast off the hose.");
       else if (m.phase === "approach") {
-        if (m.t >= SECS.approach)
-          next("rig", "Line across. Both boats stop engines. Hauling the hose aboard.");
+        if (m.t >= SECS.approach) next("rig", "Line across. Hauling the hose aboard.");
       } else if (m.phase === "rig") {
         if (m.t >= SECS.rig) {
           sub.run = 0;
@@ -658,7 +636,7 @@ function stepMeet(dt, hours) {
 }
 const MEETING = {
   wait: "Pelican standing by.",
-  approach: "Closing the Pelican.",
+  approach: "Pelican closing.",
   rig: "Passing the hose.",
   pump: "Resupplying.",
   cast: "Casting off.",
@@ -671,11 +649,11 @@ function meetText() {
   if (!m) return "";
   if (m.phase === "pump") return "Resupplying, " + span(fillLeft() / 3600) + " to go.";
   if (m.phase !== "passage") return MEETING[m.phase];
-  return (
-    (m.toward ? "Closing the Milk Cow, " : "Milk Cow closing from astern, ") +
-    span(m.left / cowGain(speed, m.toward)) +
-    "."
-  );
+  return "Lying stopped, Milk Cow coming up, " + span(m.left / COW_KN) + ".";
+}
+/* said as the engines come free again */
+function logEngines() {
+  if (state.speed !== "Stop") log("Engines free: " + state.speed.toLowerCase() + " ahead.");
 }
 function showMeet() {
   const b = $("bCow"),
@@ -689,5 +667,6 @@ function showMeet() {
         : "Call the Milk Cow";
   b.disabled = ph ? ph === "leave" || ph === "recall" : sub.d >= 17.5;
   if (v) v.textContent = state.meet ? "Rendezvous" : "Pelican";
+  showOrder();
 }
 $("bCow").onclick = callCow;
