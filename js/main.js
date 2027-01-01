@@ -111,7 +111,7 @@ function frame(now) {
     c.up.position.y = Math.sin(T * 1.5 + c.seed) * 0.005;
     c.head.rotation.y = c.offset + Math.sin(T * 0.23 + c.seed) * Math.sin(T * 0.071 + c.seed * 2) * c.look;
   });
-  moveCrew(dt, wx.sea < 0.9 && wx.rain < 0.2 && speed < 11);
+  moveCrew(dt, wx.sea < 0.9 && wx.rain < 0.2 && speed < 11 && !tooHot());
   const dark = Math.max(U.uNight.value, wx.fog > 0.005 ? 0.6 : 0, (1 - dayness) * 0.9);
   const lit = dark * (sub.below > 0.3 ? 0 : 1); /* lamps out before diving */
   const haze = clamp(wx.fog * 70 + wx.rain * 0.6, 0, 1),

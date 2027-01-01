@@ -22,6 +22,10 @@ const whereAmI = () =>
       { timeout: 12000, maximumAge: 3600000 },
     );
   });
+/* from this temperature nobody stays on deck without a job to do. Only live weather has a temperature */
+const HOT_DECK = 30;
+const tooHot = () => state.weather === "Live" && Math.round(LIVE.temp) >= HOT_DECK;
+
 async function getJSON(url) {
   const ctl = new AbortController(),
     t = setTimeout(() => ctl.abort(), 12000);
@@ -172,6 +176,16 @@ async function goLive() {
       waves = sea && sea.current ? sea.current.wave_height : null;
     Object.assign(LIVE, toScene(now, waves));
     LIVE.swell = swellReport(sea && sea.current);
+    const wasHot = tooHot();
+    LIVE.temp = now.temperature_2m;
+    if (tooHot() !== wasHot)
+      log(
+        tooHot()
+          ? "Hot on deck, " +
+              Math.round(LIVE.temp) +
+              " degrees. Off-watch hands stay below with the air conditioning."
+          : "Cooler on deck. The off-watch hands may come up again.",
+      );
     const rise = air.daily && air.daily.sunrise && air.daily.sunrise[0],
       set = air.daily && air.daily.sunset && air.daily.sunset[0];
     if (rise && set) Object.assign(daylight, { rise: localHour(rise), set: localHour(set) });

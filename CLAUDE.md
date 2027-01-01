@@ -1,0 +1,122 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Still Watch: a calm voyage aboard Petrel, a Type XXI submarine, drawn in the browser with three.js. It is an original work (own name, art, sounds and music, all made in code). Text shown in the app is British English, without em dashes.
+
+`main` is served as is by GitHub Pages, so a push publishes. `webgl-backup` keeps the last version from before the move to the WebGPU renderer.
+
+## Commands
+
+No build step, package file or test suite.
+
+```bash
+python3 -m http.server 8765 --bind 127.0.0.1    # run at http://localhost:8765, add ?webgl to force WebGL 2
+for f in js/*.js; do node --check "$f"; done     # syntax check
+npx prettier --print-width 110 --write <file>    # format the files you touch
+```
+
+The diving model (`js/dive-model.js`) has no DOM or three.js dependencies, so it can be exercised in Node:
+
+```bash
+node -e '
+const src = require("fs").readFileSync("js/dive-model.js", "utf8");
+const makeDive = new Function(src + "; return makeDive")();
+const sub = makeDive({ batt: 1 });
+sub.away(3600, { under: true, depth: 60, snorkel: false }, "Half"); // one hour
+console.log(sub.d, sub.batt, sub.phase);'
+```
+
+## Architecture
+
+### Loading and shared scope
+
+`index.html` has a module script that imports three.js (WebGPU build, from jsDelivr), creates the renderer, then injects the files in `js/` as **classic scripts in a fixed order**. They share one global scope: a top-level `const` in one file is used directly by later ones. A new file must be added to the `names` list in `index.html`, after whatever it reads at load time. There are no imports or exports.
+
+`main.js` is last and owns the frame loop, which calls into each system (waves, sky, rough seas, diving, spray, wildlife, camera, waterline, rendering).
+
+### State, time and saving
+
+- `saved-state.js` defines `state` and keeps it in `localStorage` under `still-watch`. The ship's log has its own keys.
+- A voyage carries on while the app is closed. `diving.js` restores the boat from `state`, compares `state.at` with now, and `sub.away()` runs the elapsed time. Anything consumed or produced over time therefore belongs in the diving model, not in the frame loop.
+- Adding a saved quantity touches several places: `makeDive` (start value and behaviour), the `AIR` ranges and the `makeDive({...})` call in `diving.js` plus the write-back into `state` there, and `readSave` in `save-file.js`, which only accepts known keys within range.
+- Existing saves must keep working, so give every new key a default.
+- With two windows open, `save()` yields to whichever sailed her more recently.
+
+### Coordinates and drawing
+
+- The boat stays at the origin, bow towards +x, starboard +z. The sea scrolls past her instead. Depth (`sub.d`) is metres to the keel.
+- Wave height exists twice and must agree: in script (`waveHeight` in `sea.js`, used for buoyancy and effects) and in shaders (`sky-ocean.js`).
+- Shaders are written in TSL. The shader clock wraps every `LOOP` seconds, so tune periodic terms with `beat()` to avoid a jump.
+- `gpu-sea.js`, `gpu-wake.js` and `gpu-spray.js` are compute effects for WebGPU only. Changes must still draw correctly with `?webgl`.
+- The camera can be above the sea, below it, or half and half. `waterline.js` `setSide()` decides what each side shows, so register new above-only or below-only objects there. `graphics.js` draws the mirror, both halves of a split view and the post effects.
+- Colour management is off: colours are written as they should appear.
+
+### Behaviour worth knowing
+
+- Drawing and sound stop when the window loses focus (`main.js`). In automated browsers this shows as a frozen "paused" screen.
+- `HOSTED` (a claude.ai copy) disables everything that goes online or asks for location. Live weather and place search use Open-Meteo, with coordinates rounded to one decimal place.
+- `js/` is fetched with `cache: "no-cache"` before loading, so a normal reload picks up changes.
+
+## Where things live
+
+| Area | Files |
+| --- | --- |
+| Diving, engines, battery, air, supplies | `dive-model.js` (rules), `diving.js` (orders, catch-up, masts) |
+| Rough seas, speed and heading variation, arrows | `rough-seas.js` |
+| Supply boat (Pelican, the "Milk Cow") and crew visits | `supply-boat.js`, `social.js` |
+| Submarine and crew models | `submarine.js`, `crew.js` |
+| Sea, sky, underwater, split waterline | `sea.js`, `sky-ocean.js`, `underwater.js`, `waterline.js` |
+| Spray, wake, mast wash | `spray.js`, `gpu-*.js`, `mast-wash.js` |
+| Animals | `wildlife.js` (gulls, dolphins), `sealife.js` and `creature-models.js` |
+| Camera, views, panels and buttons | `camera.js`, `controls.js`, `save-file.js` |
+| Weather, clock, moon, sound, log | `weather.js`, `moon.js`, `sound.js`, `ships-log.js` |
+
+## How the voyage behaves
+
+These are decisions, not accidents. Change them only when asked.
+
+### Diving and power
+
+- A dive takes about 25 s to get under (a reported Type XXI figure): vents open while the watch is still coming down (bridge clear in 12 s), she sinks level, then takes a modest bow-down angle once the deck is awash. No quick-dive tank. Surfacing pauses at periscope depth for a look round, then blows with compressed air and finishes on diesel exhaust.
+- A new dive needs 30% compressed air (`BLOW_NEED`). A flat battery or foul air (CO2 4% or oxygen 16%) brings her up regardless.
+- Periscope depth is 15 m to the keel. Both periscopes are up there, each worked up and down with the waves so only the head shows (the drawn keel depth wanders too, `sunk` in `rough-seas.js`), housed on the surface (the Periscope view still raises the attack one) and deeper.
+- The snorkel can be ordered while still diving and rises on reaching periscope depth. A wave over its head shuts the valve.
+- Lighting is part of the hotel load, with no separate switch. The diesels burn oil for that load on the surface; the battery pays for it submerged.
+- Reading arrows: one to four, stacked, green for improving and red for worsening (`TRENDS` in `rough-seas.js` holds the thresholds).
+
+### Supply boat
+
+- Phases: `passage`, `wait`, `approach`, `rig`, `pump`, `cast`, `company`, `recall`, `leave` (`SECS` gives the timings).
+- From the call until parting (every phase but `leave`) we lie stopped and the engine buttons are locked (`hoveTo`, `engineOrder`, `showOrder` in `rough-seas.js`); `state.speed` is kept and applies again afterwards. We never turn to meet her: she comes up from astern at 9 knots. Parting sets a random course.
+- She shadows from astern, dives when the sea passes 1.35 and surfaces below 1.2. The hose needs both boats surfaced and a sea under 1.3.
+- Resupply runs in real time and once per visit: rig 20 min, then everything at once (`FILL`: fuel 3 h, food 4 h, water 30 min, air stores 1 h from empty), then cast off 15 min. These are estimates. It carries on while the app is closed (`meetAway`). Nothing is kept topped up in `company`.
+- Visitors cross in the dinghy, three at a time (`social.js`); parting waits until all are home. A dive skips the dinghy.
+- Climbing is solved, not swung: `legTo` and `armTo` in `crew.js` put feet and hands on rungs (tower ladder, over the bridge rim, hatches, and the rope ladders down each boat's side built in `social.js`). Keep the rung spacing `RUNG` in step with any ladder that is drawn.
+- She never comes up for the player: a dive or a rough sea makes her wait.
+
+### Sea, animals and weather
+
+- Live weather drives sky, wind sea and wind. The long swell follows the marine forecast, or is estimated from wind and rain where there is no sea data. The only effect of temperature: at 30°C or more (`tooHot` in `weather.js`, live weather only) the idle hands go below, and visitors still cross but go straight down the other boat's hatch (air conditioning is assumed to be enough). The bridge watch and hose hands stay. In live weather the Sea reading follows the swell alone (`seaWord`; set weathers use the wind sea); the hose, dive and speed rules still use the wind sea (`wx.sea`) alone.
+- Only the shark calls at present; whale and turtle are kept in the code with `hidden: true`.
+- Log remarks are dealt without repeats until used up.
+
+### Screen
+
+- The top panel and branding never auto-hide. The lower panel stays until "Hide controls", which leaves the weather report showing. The log and the mouse pointer fade after 3 s of stillness. `H` clears everything.
+- Drift cycles only Orbit, Waterline and Gull.
+- Full frame rate: a 30 fps cap was tried and reverted.
+
+## Testing in a browser
+
+- Scripts share global scope, so `state`, `sub`, `cam`, `boat` and `renderer` can be read and set from the console.
+- Keep focus or the loop pauses; an automated browser needs `document.hasFocus = () => true` followed by a `focus` event.
+- A browser may cache `js/` and `styles.css`; `fetch(path, { cache: "reload" })` before reloading a test tab.
+- Saved state persists in the test origin too. Testing on another port keeps it away from a real voyage.
+- Check a phone width (375 px) as well as desktop for any panel change.
+
+## Sources for figures
+
+Diving, battery, fuel, air and water figures come from the US Navy design study of the Type XXI (https://www.uboatarchive.net/Design/DesignStudiesTypeXXI.htm) where it gives them. Comments in `dive-model.js` mark which values are estimates; keep that distinction when changing them. The supply boat tailing a Type XXI is deliberately make-believe.

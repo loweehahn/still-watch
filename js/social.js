@@ -11,6 +11,87 @@ const social = (function () {
       hands: "knees",
     }).hip;
   const people = [];
+  /* a rope ladder from each boat's boarding rail to the water, lying out over the bulge of the hull. Heights on it
+     are measured along the ladder from the bottom */
+  const ladders = new Map();
+  function ladderFor(f, foot, head) {
+    const old = ladders.get(f);
+    if (old) return old;
+    const out = Math.sign(foot.z + head.z),
+      pts = [],
+      run = [0];
+    for (let i = 0; i <= 24; i++) {
+      const v = V3(0, 0, 0).lerpVectors(foot, head, i / 24);
+      v.z += out * Math.sin((i / 24) * Math.PI) * 0.6;
+      if (i) run.push(run[i - 1] + v.distanceTo(pts[i - 1]));
+      pts.push(v);
+    }
+    const length = run[24];
+    const point = (h, v) => {
+      const d = clamp(h, 0, length);
+      let i = 1;
+      while (i < 24 && run[i] < d) i++;
+      return v.lerpVectors(pts[i - 1], pts[i], (d - run[i - 1]) / (run[i] - run[i - 1] || 1));
+    };
+    const g = new THREE.Group();
+    g.userData.live = true;
+    f.add(g);
+    [-0.2, 0.2].forEach((dx) => {
+      for (let i = 1; i <= 24; i++)
+        limb(
+          V3(pts[i - 1].x + dx, pts[i - 1].y, pts[i - 1].z),
+          V3(pts[i].x + dx, pts[i].y, pts[i].z),
+          0.016,
+          0.016,
+          M.dark,
+          g,
+        );
+    });
+    for (let h = 0.25; h < length; h += RUNG) {
+      const v = point(h, V3(0, 0, 0));
+      limb(V3(v.x - 0.22, v.y, v.z), V3(v.x + 0.22, v.y, v.z), 0.022, 0.022, M.rail, g);
+    }
+    bake(g);
+    g.traverse((o) => {
+      if (o.isMesh) o.layers.enable(1);
+    });
+    g.visible = false;
+    const made = { g, point, length, toward: Math.sign(head.z - foot.z) };
+    ladders.set(f, made);
+    return made;
+  }
+  /* a figure `h` up a side ladder: where its feet are, how far it leans in to the slope, and its limbs */
+  const P0 = V3(0, 0, 0),
+    P1 = V3(0, 0, 0);
+  function onSide(l, h, at) {
+    const feet = l.point(h, P0),
+      fx = feet.z * l.toward,
+      fy = feet.y;
+    l.point(h + 1.5, P1); /* lean by the line from feet to hands */
+    /* upright again as he reaches the top */
+    const w = smooth(0, 1.3, l.length - h),
+      lean = Math.min(Math.atan2(Math.abs(P1.z - feet.z), Math.max(P1.y - fy, 0.01)), 0.8) * w,
+      cos = Math.cos(lean),
+      sin = Math.sin(lean);
+    at.set(feet.x, fy + 0.22 * sin * w, feet.z - l.toward * 0.22 * cos * w);
+    const pose = ladderPose(
+      h,
+      0.25,
+      l.length,
+      (r) => {
+        const q = l.point(r, P1),
+          t = q.z * l.toward - fx,
+          y = q.y - fy;
+        return [t * cos - y * sin + 0.22, t * sin + y * cos];
+      },
+      4 /* hands lower than on an upright ladder */,
+    );
+    pose.hip = lerp(STAND, pose.hip, w);
+    pose.legs = pose.legs.map((v) => v.map((x) => x * w));
+    pose.arms = pose.arms.map((v) => v.map((x) => x * w));
+    return { pose, lean };
+  }
+
   /* `way` runs from where they step aboard to their place; `look` is what they face once there. A man's whole
      route starts below on his own boat, goes down her side into the dinghy and up the side of the other one */
   function add(ours, way, look, delay, opts, habit) {
@@ -31,7 +112,14 @@ const social = (function () {
       }
     });
     c.g.visible = false;
-    const leg = (f, a, b, kind) => ({ f, a, b, kind, d: a.distanceTo(b) });
+    const leg = (f, a, b, kind) => ({
+      f,
+      a,
+      b,
+      kind,
+      d: a.distanceTo(b),
+      ladder: kind === "climb" ? (a.y < b.y ? ladderFor(f, a, b) : ladderFor(f, b, a)) : null,
+    });
     /* their home rail is where the others step aboard, and the other way about */
     const rail = own === boat ? at(boat, 8, -1.45) : at(cow.g, 4.8, 2.3),
       hatch = V3(rail.x, rail.y, 0),
@@ -45,12 +133,20 @@ const social = (function () {
       pts.slice(1).map((b, i) => leg(host, pts[i], b, "walk")),
     );
     const sum = (l) => l.reduce((n, x) => n + x.d, 0);
+    /* in the heat they leave the deck at once: from where they came aboard, across to the hatch and down */
+    const top = pts[0],
+      mouth = V3(top.x, top.y, 0),
+      below = [leg(host, top, mouth, "walk"), leg(host, mouth, V3(top.x, top.y - 1.9, 0), "rise")];
     people.push({
       c,
       ours,
       habit,
       delay,
       legs: home.concat(away),
+      below,
+      inside: sum(below),
+      b: 0 /* how far along the way below */,
+      back: false /* walking back the way they came */,
       rail: home[0].d + home[1].d /* top of his own side */,
       gap: sum(home) /* in the dinghy, between the two */,
       top: sum(home) + away[0].d /* top of the other side */,
@@ -128,18 +224,19 @@ const social = (function () {
   add(false, [...stern, [-19.9, 0.9]], [-18.9, 0], 9, stand("rest"), "talk");
   add(false, [...stern, [-19.6, -0.6]], [-18.8, 0.3], 12, stand("rest"), "talk");
 
-  function pose(p, walking, climbing, seated) {
+  function pose(p, walking, hold, seated) {
     const c = p.c,
       sitting = seated || (c.sit && !walking),
       hip = seated ? SEAT_HIP : walking ? STAND : c.hip,
       /* each takes a turn to speak with their hands */
       talking = !walking && !seated && p.habit === "talk" && Math.sin(T * 0.7 + c.seed * 2.3) > 0.72,
       waving = !walking && !seated && p.habit === "wave" && Math.sin(T * 0.45 + c.seed) > -0.2,
-      busy = walking || talking || waving;
+      busy = walking || talking || waving || !!hold;
     c.held.visible = !busy;
     c.free.forEach((arm) => {
       arm.visible = busy;
       arm.rotation.set(0, 0, 0);
+      arm.userData.fore.rotation.set(0, 0, 0);
     });
     const k = (p.s * Math.PI) / 0.65;
     c.legs.forEach((leg, n) => {
@@ -149,12 +246,11 @@ const social = (function () {
       leg.knee.rotation.z = walking ? -Math.max(0, Math.cos(k + n * Math.PI)) * 0.9 : sitting ? SIT.knee : 0;
       if (walking) c.free[n].rotation.z = -swing * 0.42;
     });
-    if (climbing)
+    if (hold)
       c.legs.forEach((leg, n) => {
-        const reach = Math.sin(p.s * 9 + n * Math.PI);
-        leg.thigh.rotation.z = 0.75 + reach * 0.45;
-        leg.knee.rotation.z = -1.2 - reach * 0.4;
-        c.free[n].rotation.z = 2.45 - reach * 0.35;
+        leg.thigh.position.y = hold.hip;
+        [leg.thigh.rotation.z, leg.knee.rotation.z] = hold.legs[n];
+        [c.free[n].rotation.z, c.free[n].userData.fore.rotation.z] = hold.arms[n];
       });
     if (talking) {
       c.free[1].rotation.z = 0.95 + Math.sin(T * 3.1 + c.seed) * 0.4;
@@ -164,9 +260,9 @@ const social = (function () {
       c.free[1].rotation.z = 2.7;
       c.free[1].rotation.x = Math.sin(T * 5.5 + c.seed) * 0.4;
     }
-    c.up.position.y = hip - c.hip + Math.sin(T * 1.5 + c.seed) * 0.005;
-    c.up.rotation.y = walking ? 0 : Math.sin(T * 0.13 + c.seed * 3) * c.sweep;
-    c.head.rotation.y = walking ? 0 : Math.sin(T * 0.23 + c.seed) * c.look * 0.6;
+    c.up.position.y = (hold ? hold.hip : hip) - c.hip + (hold ? 0 : Math.sin(T * 1.5 + c.seed) * 0.005);
+    c.up.rotation.y = walking || hold ? 0 : Math.sin(T * 0.13 + c.seed * 3) * c.sweep;
+    c.head.rotation.y = walking || hold ? 0 : Math.sin(T * 0.23 + c.seed) * c.look * 0.6;
   }
 
   /* the dinghy, rowed by two of hers, takes three passengers at a time. `at` is 0 at her side and 1 at ours */
@@ -179,7 +275,8 @@ const social = (function () {
   const ferry = { at: 0, to: 0, rest: 0, heading: 0 };
   const v = V3(0, 0, 0),
     q = new THREE.Quaternion(),
-    UP = V3(0, 1, 0);
+    UP = V3(0, 1, 0),
+    SIDEWAYS = V3(0, 0, 1);
   const docked = () => ferry.at === ferry.to;
   const sideOf = (p) => (p.s <= p.gap ? 0 : 1); /* 0 on his own boat */
   const dockFor = (p, side) => (p.ours ? side : 1 - side);
@@ -281,28 +378,44 @@ const social = (function () {
     }
     c.g.visible = p.s > 0;
     if (!c.g.visible) return;
-    let left = p.s,
+    if (p.b >= p.inside - 0.001) {
+      c.g.visible = false; /* in the other boat's mess */
+      return;
+    }
+    const legs = p.b > 0 ? p.below : p.legs;
+    let left = p.b > 0 ? p.b : p.s,
       i = 0;
-    while (i < p.legs.length - 1 && left > p.legs[i].d) left -= p.legs[i++].d;
-    const leg = p.legs[i],
+    while (i < legs.length - 1 && left > legs[i].d) left -= legs[i++].d;
+    const leg = legs[i],
       u = clamp(left / leg.d, 0, 1),
       climbing = leg.kind === "climb";
-    v.lerpVectors(leg.a, leg.b, u);
-    /* the side bulges, so a climber follows it round instead of passing through */
-    if (climbing) v.z += Math.sign(leg.b.z + leg.a.z) * Math.sin(u * Math.PI) * 0.6;
+    const there = p.b === 0 && p.s >= p.length;
+    let hold = null,
+      lean = 0;
+    if (leg.ladder) {
+      const l = leg.ladder,
+        h = (leg.a.y < leg.b.y ? u : 1 - u) * l.length;
+      ({ pose: hold, lean } = onSide(l, h, v));
+    } else {
+      v.lerpVectors(leg.a, leg.b, u);
+      if (leg.kind === "rise") {
+        const floor = Math.max(leg.a.y, leg.b.y);
+        hold = hatchPose(v.y, floor, smooth(0, 0.22, (floor - v.y) / (floor - Math.min(leg.a.y, leg.b.y))));
+      }
+    }
     leg.f.updateMatrixWorld();
     c.g.position.copy(leg.f.localToWorld(v));
-    const there = p.s >= p.length,
-      /* climbing, they face the boat whichever way they are going */
-      toBoat = i === 2 ? bearing(leg.b, leg.a) : null; /* down his own side, back to the water */
+    /* on a ladder they face the boat whichever way they are going */
     const yaw = there
       ? p.face
-      : toBoat !== null
-        ? toBoat
-        : bearing(leg.a, leg.b) + (staying || climbing || leg.kind === "rise" ? 0 : Math.PI);
+      : leg.ladder
+        ? leg.a.y < leg.b.y
+          ? bearing(leg.a, leg.b)
+          : bearing(leg.b, leg.a)
+        : bearing(leg.a, leg.b) + (staying || leg.kind === "rise" ? 0 : Math.PI);
     c.g.quaternion.copy(leg.f.quaternion).multiply(q.setFromAxisAngle(UP, yaw));
-    const moving = !there && p.moved;
-    pose(p, moving || (!there && climbing), climbing, false);
+    if (lean) c.g.quaternion.multiply(q.setFromAxisAngle(SIDEWAYS, -lean));
+    pose(p, !there && p.moved && !hold, hold, false);
   }
 
   /* what gets written down while they are about it, dealt like cards so that none comes round early */
@@ -320,6 +433,13 @@ const social = (function () {
     "A tin of biscuits makes the rounds and comes back empty.",
     "The navigators disagree politely about our position.",
   ];
+  /* the same moments told from below, for hot days */
+  const SAID_INDOORS = {
+    "Cards on the foredeck. The Pelican's bosun is winning.":
+      "Cards in the forward mess. The Pelican's bosun is winning.",
+    "A haircut is under way on the Pelican's casing.": "A haircut is under way in the Pelican's mess.",
+    "Two lookouts trade tall stories across the water.": "Two old hands trade tall stories over cold drinks.",
+  };
   let pile = [],
     nextSaid = 0,
     fresh = true;
@@ -331,12 +451,15 @@ const social = (function () {
     const m = state.meet,
       ph = m ? m.phase : "",
       staying = ph === "company",
-      visiting = staying || ph === "recall";
+      visiting = staying || ph === "recall",
+      /* in the heat they still call on each other, but sit below, where the air conditioning is */
+      indoors = staying && tooHot();
     if (fresh) {
       /* opened again while already in company: everyone is in their place */
       if (visiting)
         people.forEach((p) => {
-          p.s = p.length;
+          p.s = indoors ? p.top : p.length;
+          p.b = indoors ? p.inside : 0;
           p.seat = -1;
         });
       fresh = false;
@@ -344,9 +467,12 @@ const social = (function () {
     /* going down with the boat there is no time for the dinghy, and they run */
     const diving = state.dive !== "Surface",
       hurry = diving ? 3 : 1;
+    ladders.forEach((l) => {
+      l.g.visible = visiting && !(diving && sub.below > 0.5);
+    });
     if (!visiting || (diving && sub.below > 0.5)) {
       people.forEach((p) => {
-        p.s = 0;
+        p.s = p.b = 0;
         p.seat = p.claim = -1;
         p.c.g.visible = p.shown = false;
         p.mix = 1;
@@ -355,14 +481,31 @@ const social = (function () {
     } else {
       const dir = staying ? 1 : -1;
       people.forEach((p) => {
-        p.want = staying ? p.s < p.length && m.t > p.delay : p.s > 0;
-        const was = p.s;
-        if (p.want || p.seat >= 0) walk(p, dir, dt, hurry);
-        p.moved = Math.abs(p.s - was) > 1e-4;
+        const done = indoors ? p.b >= p.inside : p.b === 0 && p.s >= p.length;
+        p.want = staying ? !done && m.t > p.delay : p.s > 0;
+        const was = p.s,
+          wasIn = p.b,
+          step = PACE * hurry * dt;
+        p.back = false;
+        if (p.want || p.seat >= 0) {
+          if (p.b > 0 || (indoors && p.seat < 0 && p.s === p.top)) {
+            /* the way below, or back up it */
+            p.b = clamp(p.b + (indoors ? step : -step) * (p.b > p.below[0].d ? 0.5 : 1), 0, p.inside);
+            p.back = !indoors;
+          } else if (indoors && p.seat < 0 && p.s > p.top) {
+            p.s = Math.max(p.top, p.s - step); /* turned warm: back along the deck to the hatch */
+            p.back = true;
+          } else {
+            walk(p, dir, dt, hurry);
+            if (indoors && p.seat < 0 && p.s > p.top) p.s = p.top;
+            p.back = !staying;
+          }
+        }
+        p.moved = Math.abs(p.s - was) > 1e-4 || Math.abs(p.b - wasIn) > 1e-4;
       });
       ply(dt, dir);
       people.forEach((p) => {
-        place(p, staying);
+        place(p, !p.back);
         settle(p, dt);
       });
     }
@@ -371,7 +514,8 @@ const social = (function () {
       if (!nextSaid) nextSaid = m.t + 20;
       else if (m.t >= nextSaid) {
         if (!pile.length) pile = SAID.map((s) => [Math.random(), s]).sort((a, b) => a[0] - b[0]);
-        log(pile.pop()[1]);
+        const line = pile.pop()[1];
+        log((indoors && SAID_INDOORS[line]) || line);
         nextSaid = m.t + rand(50, 90);
       }
     } else nextSaid = 0;
