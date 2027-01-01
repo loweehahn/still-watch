@@ -28,6 +28,7 @@ function setSide(under) {
   U.uUnder.value = under ? 1 : 0;
   skySide(under);
   sea3.show(under);
+  smallLife.show(!under);
   [droplets, sheets, mist].forEach((w) => {
     w.mesh.visible = !under;
   });

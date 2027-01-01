@@ -35,10 +35,16 @@ function solarHour(clockHour) {
 }
 const skyAngles = (h) => ({
   e: Math.sin(((h - 6) / 12) * Math.PI) * 0.85,
-  a: ((h - 12) / 12) * Math.PI * 0.7,
+  /* a compass bearing, clockwise from north: rises in the east, south at noon, sets in the west */
+  a: Math.PI + ((h - 12) / 12) * Math.PI,
 });
 const sunAngles = (clockHour) => skyAngles(solarHour(clockHour));
-cam.yaw = sunAngles(state.hour).a + Math.PI + 0.55;
+/* `course` is not set up until a later file, so the first look towards the sun reads the saved one */
+cam.yaw =
+  sunAngles(state.hour).a -
+  ((Number.isFinite(state.course) ? state.course : 247) * Math.PI) / 180 +
+  Math.PI +
+  0.55;
 function changeShot(name) {
   cam.shot = name;
   cam.shotAge = 0;
@@ -221,8 +227,8 @@ let dayness = 1;
 function updateSky() {
   const { e, a } = sunAngles(state.hour),
     el = Math.sin(e);
-  const turn = ((course - HOME_COURSE) * Math.PI) / 180,
-    az = a - turn; /* the sky swings round as she turns */
+  const turn = (course * Math.PI) / 180,
+    az = a - turn; /* off the bow, starboard positive: the sky swings round as she turns */
   U.uSunDir.value.set(Math.cos(e) * Math.cos(az), el, Math.cos(e) * Math.sin(az));
   updateMoon(turn);
   let i = 0;

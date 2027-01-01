@@ -134,8 +134,9 @@ function toScene(now, waves) {
     wind: clamp(u / 13, 0.12, 1),
   };
 }
+/* the hour on the ship's clock at a moment given in seconds */
 const localHour = (unix) => {
-  const d = new Date(unix * 1000);
+  const d = shipDate(unix * 1000);
   return d.getHours() + d.getMinutes() / 60;
 };
 async function goLive() {
@@ -186,6 +187,13 @@ async function goLive() {
               " degrees. Off-watch hands stay below with the air conditioning."
           : "Cooler on deck. The off-watch hands may come up again.",
       );
+    /* a chosen place brings its own time with it, and the ship's clock goes over to it */
+    if (at === state.place && Number.isFinite(air.utc_offset_seconds)) {
+      const was = shipZone();
+      at.offset = air.utc_offset_seconds;
+      save();
+      if (shipZone() !== was) log("Ship's clock set to the time at " + at.name.split(",")[0] + ".");
+    }
     const rise = air.daily && air.daily.sunrise && air.daily.sunrise[0],
       set = air.daily && air.daily.sunset && air.daily.sunset[0];
     if (rise && set) Object.assign(daylight, { rise: localHour(rise), set: localHour(set) });
@@ -216,7 +224,10 @@ async function goLive() {
         (rise && set ? ". Sunrise " + clock(daylight.rise) + ", sunset " + clock(daylight.set) : "") +
         ". Read at " +
         clock(nowHour()) +
-        ".",
+        "." +
+        (shipZone() !== null && shipZone() !== -new Date().getTimezoneOffset() * 60
+          ? " Times are local to " + at.name.split(",")[0] + ", as is the ship's clock."
+          : ""),
     );
   } catch (e) {
     if (seq === met.seq)

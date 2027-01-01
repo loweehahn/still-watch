@@ -64,12 +64,17 @@ function readSave(text) {
       lon: clamp(pl.lon, -180, 180),
       name: String(pl.name || "").slice(0, 80),
     };
+  if (to.place && Number.isFinite(pl.offset)) to.place.offset = clamp(pl.offset, -43200, 50400);
   const meet = checkMeet(from.meet);
   if (meet) to.meet = meet;
   const entries = (Array.isArray(file.log) ? file.log : [])
     .filter((e) => e && Number.isFinite(e.at) && typeof e.text === "string")
     .slice(-500)
-    .map((e) => ({ at: e.at, text: e.text.slice(0, 300) }));
+    .map((e) => ({
+      at: e.at,
+      text: e.text.slice(0, 300),
+      ...(Number.isFinite(e.z) ? { z: clamp(e.z, -43200, 50400) } : {}),
+    }));
   return { state: to, log: entries };
 }
 let incoming = null;

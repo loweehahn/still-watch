@@ -28,7 +28,7 @@ function writeBook() {
   for (let i = past.length - 1; i >= 0; i--) {
     /* newest first */
     const e = past[i],
-      d = new Date(e.at),
+      d = shipDate(e.at, Number.isFinite(e.z) ? e.z : null) /* as the ship's clock read then */,
       name = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
     if (name !== day) {
       day = name;
@@ -55,7 +55,9 @@ addEventListener("keydown", (e) => {
 });
 function log(text) {
   const saved = kept();
-  past = (saved.length ? saved : past).concat({ at: Date.now(), text }).slice(-500);
+  const zone = shipZone(),
+    entry = zone === null ? { at: Date.now(), text } : { at: Date.now(), text, z: zone };
+  past = (saved.length ? saved : past).concat(entry).slice(-500);
   if (!frozen)
     try {
       localStorage.setItem(LOGKEY, JSON.stringify(past));
@@ -182,10 +184,7 @@ const REMARKS = {
     "The cook weighs the flour twice and says nothing.",
     "Portions are a little smaller than last week.",
   ],
-  lowwater: [
-    "Washing is put off until further notice.",
-    "The cook measures the soup water by the cup.",
-  ],
+  lowwater: ["Washing is put off until further notice.", "The cook measures the soup water by the cup."],
   meet: ["Someone makes a list of things to ask the supply boat for.", "Hopes are high for real butter."],
 };
 /* Small moments made from a person, a pastime and an ending: thousands of sentences, far more than three days of
@@ -274,7 +273,8 @@ function yarn() {
 function remark() {
   const h = state.hour,
     top = sub.d < 8,
-    dark = h < daylight.rise - 0.5 || h > daylight.set + 0.5;
+    sun = solarHour(h) /* 6 at sunrise and 18 at sunset, whatever the clock says */,
+    dark = sun < 5.5 || sun > 18.5;
   const fits = {
     any: true,
     top,
@@ -282,7 +282,7 @@ function remark() {
     night: top && dark,
     moonlit: top && dark && moon.light > 0.45,
     moonless: top && dark && moon.light < 0.06 && wx.over < 0.3 && wx.cloud < 0.6,
-    dawn: top && Math.abs(h - daylight.rise - 0.5) < 1,
+    dawn: top && sun > 5.5 && sun < 7.5,
     rain: top && wx.rain > 0.3,
     fog: top && wx.fog > 0.008,
     rough: top && wx.sea > 1.3,

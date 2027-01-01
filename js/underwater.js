@@ -137,7 +137,86 @@ const sea3 = (function () {
       })),
     };
   });
-  /* jellyfish: a pulsing bell with trailing threads */
+  /* squid: a loose shoal that goes mantle first, in spurts, with the arms trailing */
+  const SQUIDS = 24,
+    arms = Array.from({ length: 8 }, (_, i) => {
+      const a = (i / 8) * TAU,
+        y = Math.cos(a),
+        z = Math.sin(a),
+        long = i % 4 === 1 ? 0.95 : 0.6;
+      return [
+        [-0.22, y * 0.055, z * 0.055],
+        [-0.22 - long, y * 0.13, z * 0.13],
+        [-0.22, y * 0.02, z * 0.02],
+      ];
+    }),
+    squidGeo = loft(
+      [
+        [0.52, 0.004, 0.004, 0],
+        [0.34, 0.07, 0.07, 0],
+        [0.08, 0.095, 0.095, 0],
+        [-0.12, 0.07, 0.07, 0],
+        [-0.16, 0.085, 0.085, 0] /* the head and eyes */,
+        [-0.24, 0.05, 0.05, 0],
+      ],
+      10,
+      arms.concat([
+        [
+          [0.52, 0, 0],
+          [0.3, 0, 0.22],
+          [0.18, 0, 0],
+          [0.3, 0, -0.22],
+        ],
+      ]),
+    ),
+    squidMat = shaded({
+      deform: (p) => {
+        const { float, vec3, sin, max, instanceIndex } = TSL,
+          back = max(float(-0.2).sub(p.x), 0),
+          wave = sin(
+            p.x
+              .mul(7)
+              .add(U.uTime.mul(+beat(5)))
+              .add(float(instanceIndex).mul(1.9)),
+          );
+        return vec3(p.x, p.y.add(wave.mul(back).mul(0.08)), p.z);
+      },
+      colour: ({ local }) => ({
+        c: TSL.mix(
+          TSL.vec3(0.95, 0.72, 0.66),
+          TSL.vec3(0.62, 0.3, 0.3),
+          TSL.smoothstep(-0.02, 0.09, local.y),
+        ),
+      }),
+    }),
+    squid = new THREE.InstancedMesh(squidGeo, squidMat, SQUIDS),
+    squids = Array.from({ length: SQUIDS }, () => ({
+      x: rand(-5, 5),
+      y: rand(-2, 2),
+      z: rand(-3.5, 3.5),
+      s: rand(0.7, 1.15),
+      a: rand(0, TAU),
+    })),
+    squidAt = V3(30, 0, -18);
+  squid.frustumCulled = false;
+  group.add(squid);
+  /* krill: two drifting clouds of small pink grazers */
+  const KN = 900,
+    krill = dots(KN * 2, 0.15, 0xff9a80, 0.9),
+    swarms = [
+      { x: 20, y: -6, z: 14 },
+      { x: -45, y: -11, z: -20 },
+    ],
+    krillAt = Array.from({ length: KN * 2 }, () => {
+      const r = Math.cbrt(Math.random()),
+        a = rand(0, TAU),
+        h = rand(-1, 1),
+        f = Math.sqrt(1 - h * h) * r;
+      return { x: Math.cos(a) * f * 5, y: h * r * 2, z: Math.sin(a) * f * 3.5, p: rand(0, TAU) };
+    });
+
+  /* jellyfish: a pulsing bell with trailing threads. Kept, but switched off */
+  const JELLIES = false;
   const JN = 16,
     jelly = (function () {
       const pos = [],
@@ -456,7 +535,7 @@ const sea3 = (function () {
   const SN = 1100,
     BOX = 56,
     snow = dots(SN, 0.11, 0xffffff, 0.55),
-    flakes = Array.from({ length: SN }, () => V3(rand(0, BOX), rand(0, BOX), rand(0, BOX)));
+    flakes = Array.from({ length: SQUIDS }, () => V3(rand(0, BOX), rand(0, BOX), rand(0, BOX)));
   const BN = 1600,
     bub = dots(BN, 0.3, 0xffffff, 0.6),
     bubbles = Array.from({ length: BN }, () => ({ p: V3(0, 0, 0), v: V3(0, 0, 0), t: 0 }));
@@ -536,6 +615,36 @@ const sea3 = (function () {
         });
         s.m.instanceMatrix.needsUpdate = true;
       });
+      /* the squid keep their own way through the water, in quick spurts */
+      squidAt.x += (flow * 0.7 + 1.6) * dt;
+      if (squidAt.x < -85) squidAt.x += 170;
+      if (squidAt.x > 85) squidAt.x -= 170;
+      squids.forEach((q, i) => {
+        const spurt = Math.pow(Math.max(0, Math.sin(T * 1.7 + q.a)), 3),
+          rise = Math.sin(T * 0.5 + q.a) * 0.6;
+        P3.set(
+          squidAt.x + q.x + spurt * 0.5,
+          Math.min(-1.2, Math.max(-139, home - 7 + q.y + rise)),
+          squidAt.z + q.z + Math.sin(T * 0.23 + q.a),
+        );
+        E.set(0, Math.sin(T * 0.3 + q.a) * 0.12, Math.cos(T * 0.5 + q.a) * 0.08);
+        squid.setMatrixAt(i, M4.compose(P3, Q.setFromEuler(E), S.setScalar(q.s)));
+      });
+      squid.instanceMatrix.needsUpdate = true;
+      swarms.forEach((s) => {
+        s.x += flow * dt;
+        if (s.x < -80) s.x += 160;
+      });
+      krillAt.forEach((k, i) => {
+        const s = swarms[i < KN ? 0 : 1];
+        krill.a[i * 3] = s.x + k.x + Math.sin(T * 1.3 + k.p) * 0.18;
+        krill.a[i * 3 + 1] = Math.min(-0.6, home + s.y + k.y + Math.sin(T * 2.1 + k.p * 3) * 0.12);
+        krill.a[i * 3 + 2] = s.z + k.z + Math.cos(T * 1.1 + k.p) * 0.18;
+      });
+      krill.attr.needsUpdate = true;
+      krill.m.color.set(0xff9a80).lerp(tint, 0.2);
+
+      jelly.m.visible = JELLIES;
       jelly.l.forEach((j, i) => {
         j.p.x += flow * dt;
         if (j.p.x < -75) {

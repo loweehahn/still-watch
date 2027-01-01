@@ -70,7 +70,7 @@ console.log(sub.d, sub.batt, sub.phase);'
 | Submarine and crew models | `submarine.js`, `crew.js` |
 | Sea, sky, underwater, split waterline | `sea.js`, `sky-ocean.js`, `underwater.js`, `waterline.js` |
 | Spray, wake, mast wash | `spray.js`, `gpu-*.js`, `mast-wash.js` |
-| Animals | `wildlife.js` (gulls, dolphins), `sealife.js` and `creature-models.js` |
+| Animals | `wildlife.js` (gulls, dolphins), `small-life.js`, `sealife.js` and `creature-models.js` |
 | Camera, views, panels and buttons | `camera.js`, `controls.js`, `save-file.js` |
 | Weather, clock, moon, sound, log | `weather.js`, `moon.js`, `sound.js`, `ships-log.js` |
 
@@ -83,7 +83,7 @@ These are decisions, not accidents. Change them only when asked.
 - A dive takes about 25 s to get under (a reported Type XXI figure): vents open while the watch is still coming down (bridge clear in 12 s), she sinks level, then takes a modest bow-down angle once the deck is awash. No quick-dive tank. Surfacing pauses at periscope depth for a look round, then blows with compressed air and finishes on diesel exhaust.
 - A new dive needs 30% compressed air (`BLOW_NEED`). A flat battery or foul air (CO2 4% or oxygen 16%) brings her up regardless.
 - Periscope depth is 15 m to the keel. Both periscopes are up there, each worked up and down with the waves so only the head shows (the drawn keel depth wanders too, `sunk` in `rough-seas.js`), housed on the surface (the Periscope view still raises the attack one) and deeper.
-- The snorkel can be ordered while still diving and rises on reaching periscope depth. A wave over its head shuts the valve.
+- The snorkel mast can be raised and lowered on the surface, where it has no effect on the engines. Ordered while diving, it rises on reaching periscope depth. A wave over its head shuts the valve.
 - Lighting is part of the hotel load, with no separate switch. The diesels burn oil for that load on the surface; the battery pays for it submerged.
 - Reading arrows: one to four, stacked, green for improving and red for worsening (`TRENDS` in `rough-seas.js` holds the thresholds).
 
@@ -100,7 +100,10 @@ These are decisions, not accidents. Change them only when asked.
 ### Sea, animals and weather
 
 - Live weather drives sky, wind sea and wind. The long swell follows the marine forecast, or is estimated from wind and rain where there is no sea data. The only effect of temperature: at 30°C or more (`tooHot` in `weather.js`, live weather only) the idle hands go below, and visitors still cross but go straight down the other boat's hatch (air conditioning is assumed to be enough). The bridge watch and hose hands stay. In live weather the Sea reading follows the swell alone (`seaWord`; set weathers use the wind sea); the hose, dive and speed rules still use the wind sea (`wx.sea`) alone.
-- Only the shark calls at present; whale and turtle are kept in the code with `hidden: true`.
+- Whale, turtle and shark (`hidden: true` in `sealife.js`) and jellyfish (`JELLIES` in `underwater.js`) are switched off but kept. Small life shown: dolphins, gulls, flying fish and night sea sparkle (`small-life.js`), and fish, squid and krill under water.
+- The sun and moon are placed by compass bearing less the course: east at sunrise, south at noon, west at sunset.
+- In live weather at a chosen place the ship's clock and date are that place's (`shipZone`, `shipDate` in `saved-state.js`; `state.place.offset` comes with the weather report). Otherwise they are the player's. Use `shipDate`, not `new Date()`, for anything shown as ship time; log entries keep their offset in `z`.
+- Compare times of day with sunrise and sunset through `solarHour`, never assume `rise < set`.
 - Log remarks are dealt without repeats until used up.
 
 ### Screen

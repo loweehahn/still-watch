@@ -258,15 +258,9 @@ function stepDive(dt) {
       : -5.1;
   slide(hoist.attack, eye, looking ? 2.2 : 1.1);
   slide(hoist.night, looking ? ride(hoist.night, 1.89, 7.32, 0.8, -1.5, 1.8) : -4.4, looking ? 2.2 : 1.1);
-  slide(
-    hoist.snorkel,
-    sub.snort > 0 || (state.snort && state.dive === "Periscope depth" && Math.abs(sub.d - PERISCOPE) < 1.6)
-      ? 2
-      : away
-        ? -3.4
-        : 0,
-    0.8,
-  );
+  /* up when ordered, on the surface or at periscope depth; otherwise housed */
+  const breathing = state.snort && (sub.d < 8 || Math.abs(sub.d - PERISCOPE) < 1.6);
+  slide(hoist.snorkel, sub.snort > 0 || breathing ? 2 : -3.4, 0.8);
   slide(hoist.aerials, away ? -2.4 : 0, 0.8);
   /* radians a second: extra urgency at full, held below the rate where three blades would seem to turn
      backwards on screen */

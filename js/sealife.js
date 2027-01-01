@@ -18,7 +18,7 @@ const sealife = (function () {
   /* hidden: true keeps an animal and its code, but it never calls */
   const animals = [
     make("whale", creatures.whale(), { life: 66, first: 14, every: [150, 320], scale: 1.2, hidden: true }),
-    make("shark", creatures.shark(), { life: 60, first: 26, every: [110, 260], scale: 1.8 }),
+    make("shark", creatures.shark(), { life: 60, first: 26, every: [110, 260], scale: 1.8, hidden: true }),
     make("turtle", creatures.turtle(), { life: 48, first: 6, every: [70, 180], scale: 2.1, hidden: true }),
   ];
   animals.forEach((a) => {
@@ -233,5 +233,5 @@ const sealife = (function () {
       if (!a.deep) disturb(a, dt);
     });
   }
-  return { step, animals, visit };
+  return { step, animals, visit, splash };
 })();

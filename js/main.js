@@ -214,6 +214,7 @@ function frame(now) {
   perched.body.rotation.y = Math.sin(T * 0.4) * 0.14;
 
   sealife.step(dt);
+  smallLife.step(dt, -speed * 0.514);
 
   /* a pod of dolphins now and then */
   nextPod -= dt;

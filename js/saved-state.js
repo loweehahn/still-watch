@@ -3,8 +3,16 @@ const SPEEDS = RUN.diesel;
 const RATES = { "My clock": 0, Held: 0, Gentle: 1 / 120, Quick: 1 / 10 }; /* ship hours per real second */
 /* the hosted copy may not go online or ask where you are, so live weather is for the downloaded file */
 const HOSTED = !!window.claude || /claude/i.test(location.hostname);
+/* In live weather at a chosen place the ship keeps that place's time, its offset from UTC arriving with the
+   weather report; otherwise she keeps yours. shipDate reads as the ship's wall clock */
+const shipZone = () =>
+  state.weather === "Live" && state.place && Number.isFinite(state.place.offset) ? state.place.offset : null;
+const shipDate = (ms = Date.now(), zone = shipZone()) => {
+  const d = new Date(ms);
+  return zone === null ? d : new Date(ms + (zone + d.getTimezoneOffset() * 60) * 1000);
+};
 const nowHour = () => {
-  const d = new Date();
+  const d = shipDate();
   return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
 };
 const isoDay = (d) =>
@@ -13,7 +21,7 @@ const isoDay = (d) =>
   String(d.getMonth() + 1).padStart(2, "0") +
   "-" +
   String(d.getDate()).padStart(2, "0");
-const today = () => isoDay(new Date());
+const today = () => isoDay(shipDate());
 const nextDay = (date) => {
   const d = new Date(date + "T12:00:00");
   d.setDate(d.getDate() + 1);

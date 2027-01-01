@@ -162,7 +162,9 @@ $("depth").oninput = (e) => {
 $("bSnort").onclick = () => {
   state.snort = !state.snort;
   save();
-  if (state.snort && sub.snort < 1)
+  if (sub.d < 8 && state.dive === "Surface")
+    log(state.snort ? "Snorkel raised. The diesels carry on through the open hatch." : "Snorkel lowered.");
+  else if (state.snort && sub.snort < 1)
     log(
       sub.tanks >= 1 && Math.abs(sub.d - PERISCOPE) < 1.6
         ? "Raise the snorkel."
@@ -245,9 +247,14 @@ function showPlant() {
     b.setAttribute("aria-disabled", low);
     b.title = low ? "Needs " + BLOW_NEED * 100 + "% compressed air" : "";
   });
-  /* it can be ordered while she is still on her way down, and goes up by itself once she is there */
-  $("bSnort").disabled = state.dive !== "Periscope depth" && !state.snort;
-  $("bSnort").title = state.snort && sub.snort < 1 ? "Goes up at periscope depth" : "Only at periscope depth";
+  /* raised or lowered on the surface, and ordered on the way down; no use deeper than periscope depth */
+  $("bSnort").disabled = state.dive === "Set depth" && !state.snort;
+  $("bSnort").title =
+    state.dive === "Set depth"
+      ? "Only on the surface or at periscope depth"
+      : state.snort
+        ? "Lower the snorkel"
+        : "Raise the snorkel";
   $("bSnort").setAttribute("aria-pressed", !!state.snort);
   const up = chargeAt(sub.batt, revs, sub.engine),
     use = drainAt(revs);
