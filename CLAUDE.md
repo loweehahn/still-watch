@@ -72,7 +72,7 @@ console.log(sub.d, sub.batt, sub.phase);'
 | Spray, wake, mast wash | `spray.js`, `gpu-*.js`, `mast-wash.js` |
 | Animals | `wildlife.js` (gulls, dolphins), `small-life.js`, `sealife.js` and `creature-models.js` |
 | Camera, views, panels and buttons | `camera.js`, `controls.js`, `save-file.js`, `depth-gauge.js` (floating ordered depth dial, as wide as the From the Milk Cow box and capped on small screens; its place and whether it is hidden are kept under `still-watch-dial`, outside the save) |
-| Weather, clock, moon, sound, log | `weather.js`, `moon.js`, `sound.js`, `ships-log.js` |
+| Weather, clock, moon, lightning, sound, log | `weather.js`, `moon.js`, `storm.js`, `sound.js`, `ships-log.js` |
 
 ## How the voyage behaves
 
@@ -103,6 +103,7 @@ These are decisions, not accidents. Change them only when asked.
 - Live weather drives sky, wind sea and wind. No sea data is fetched: the long swell is estimated from wind and rain (`swellGuess` in `sea.js`). The only effect of temperature: at 30°C or more (`tooHot` in `weather.js`, live weather only) the idle hands go below, and visitors still cross but go straight down the other boat's hatch (air conditioning is assumed to be enough). The bridge watch and hose hands stay. In live weather the Sea reading follows that swell alone (`seaWord`; set weathers use the wind sea); the hose, dive and speed rules still use the wind sea (`wx.sea`) alone.
 - Whale, turtle and shark (`hidden: true` in `sealife.js`) and jellyfish (`JELLIES` in `underwater.js`) are switched off but kept. Small life shown: dolphins, gulls, flying fish and night sea sparkle (`small-life.js`), and fish, squid and krill under water.
 - Snow (`wx.snow`, from the snow weather codes or the Snow set weather) is kept apart from rain: flakes fall (`spray.js`), carried by the wind's strength and, in live weather, its compass direction (`LIVE_WIND`) against the course, snow settles on upward faces of the boat (`uSnow`, not saved, washed off by a dive) and the idle hands go below. It makes no sound.
+- Stars are drawn in the sky dome (`sky-ocean.js`) and put out by cloud, overcast, murk and the moon. Lightning (`storm.js`, `wx.thunder`, from the thunderstorm weather codes or the Storm set weather) flashes the cloud and sky light, sometimes with a forked bolt, then thunder follows by distance. Keep it at two pulses a strike, seconds apart, and softer with reduced motion, so the screen never strobes.
 - Rain and snow share one wind (`airWind` in `spray.js`): real speed and direction in live weather, a fixed direction otherwise. Waves do not turn with it.
 - The sun and moon are placed by compass bearing less the course: east at sunrise, south at noon, west at sunset.
 - In live weather at a chosen place the ship's clock and date are that place's (`shipZone`, `shipDate` in `saved-state.js`; `state.place.offset` comes with the weather report). Otherwise they are the player's. Use `shipDate`, not `new Date()`, for anything shown as ship time; log entries keep their offset in `z`.

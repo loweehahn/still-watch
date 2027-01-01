@@ -41,6 +41,7 @@ function frame(now) {
   stepWaves(dt);
   stepSea(dt);
   updateSky();
+  bolt.step(dt);
 
   U.uTime.value = T % LOOP;
   U.uCloud.value = wx.cloud;

@@ -44,6 +44,7 @@ function setSide(under) {
   smoke.pts.visible = !under;
   if (GPU.on) GPU.spray.mesh.visible = !under && GPU.rich.value > 0 && GPU.spray.live;
   rain.visible = !under && LENS.rain;
+  bolt.mesh.visible = !under && bolt.on;
   snowfall.pts.visible = !under && LENS.snow;
   gulls.forEach((b, i) => {
     b.g.visible = !under && LENS.gulls[i];

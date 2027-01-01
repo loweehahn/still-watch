@@ -121,6 +121,7 @@ function toScene(now) {
     over,
     rain,
     snow,
+    thunder: code >= 96 ? 1 : code === 95 ? 0.7 : 0,
     fog: fog ? 0.0105 : lerp(0.00048, 0.0014, over) + rain * 0.001 + snow * 0.002,
     wind: clamp(u / 13, 0.12, 1),
   };

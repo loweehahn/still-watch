@@ -64,6 +64,8 @@ const U = {
   uRun: num(0),
   uSpeed: num(0),
   uRain: num(0),
+  uFlash: num(0) /* lightning, from 0 to 1, and the way it lies */,
+  uBoltDir: num(V3(1, 0.2, 0)),
   uWaves: TSL.uniformArray(waveUniform, "vec4"),
   uDay: num(1),
   uUnder: num(0),
@@ -219,7 +221,13 @@ function skyColour(d) {
       .mul(U.uMoon)
       .mul(U.uNight),
   );
-  return mix(col, cc, c.mul(0.9));
+  /* lightning lights the cloud from within, brightest the way the strike lies */
+  const struck = pow(max(dot(d, U.uBoltDir), 0), 6)
+    .mul(0.9)
+    .add(0.25)
+    .mul(U.uFlash);
+  cc = cc.add(vec3(0.6, 0.66, 0.85).mul(struck));
+  return mix(col, cc, c.mul(0.9)).add(vec3(0.07, 0.08, 0.12).mul(struck));
 }
 
 const scene = new THREE.Scene();
@@ -249,22 +257,28 @@ const domeAbove = skinned(
         normalize,
         smoothstep,
         positionGeometry,
+        length,
       } = TSL;
       const d = normalize(positionGeometry);
       const hash = (p) => fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
-      const cell = floor(d.mul(260));
+      /* stars: mostly faint, a few bright, each a small round point. Cloud, murk and the moon put them out. */
+      const grid = d.mul(240),
+        cell = floor(grid);
       const tw = sin(U.uTime.mul(+beat(2)).add(hash(cell.add(1)).mul(40)))
-        .mul(0.4)
-        .add(0.6);
-      const star = step(0.9965, hash(cell))
+        .mul(0.25)
+        .add(0.75);
+      const magnitude = hash(cell.add(7));
+      const star = mix(vec3(0.75, 0.84, 1), vec3(1, 0.9, 0.76), hash(cell.add(3)))
+        .mul(step(0.989, hash(cell)))
+        .mul(float(1).sub(smoothstep(0.2, 0.62, length(fract(grid).sub(0.5)))))
+        .mul(magnitude.mul(magnitude).mul(magnitude).mul(2.2).add(0.55))
         .mul(tw)
         .mul(U.uNight)
         .mul(float(1).sub(U.uMoon.mul(0.7)))
         .mul(step(dot(d, U.uMoonDir), 0.99975))
         .mul(float(1).sub(U.uOver))
         .mul(float(1).sub(skyClouds(d)))
-        .mul(smoothstep(0.02, 0.2, d.y))
-        .mul(0.8);
+        .mul(smoothstep(0.02, 0.2, d.y));
       const haze = clamp(U.uFog.mul(90).sub(0.1), 0, 1).mul(float(1).sub(smoothstep(0, 0.5, d.y)));
       return vec4(mix(skyColour(d).add(star), U.uHorizon, haze), 1);
     },
