@@ -217,6 +217,82 @@ function trends() {
     $(t.id).append(mark);
   });
 }
+/* Hover text on the stores: how long each would last from here, at the diving model's own rates */
+function timeLeft() {
+  const about = (h) => (h < 1 / 30 ? "under 2 min" : "about " + span(h)),
+    order = engineOrder(),
+    ahead = order === "Stop" ? "with engines stopped" : "at " + order.toLowerCase() + " ahead",
+    diesels = sub.engine !== "electric" && !sub.valve,
+    say = (id, text) => {
+      const box = $(id).parentElement;
+      if (box.title !== text) box.title = text;
+    };
+  say(
+    "rBatt",
+    sub.batt <= 0
+      ? "Battery flat."
+      : sub.engine === "electric"
+        ? "Flat in " +
+          about(sub.batt / drainAt(revs)) +
+          " at this speed" +
+          (speed > 0.3 ? ", or " + Math.round((sub.batt / drainAt(revs)) * speed * KM) + " km" : "") +
+          ", using " +
+          (drainAt(revs) * 100).toFixed(drainAt(revs) < 0.02 ? 1 : 0) +
+          "% an hour."
+        : "Not draining now. Submerged " +
+          ahead +
+          ", lasts " +
+          about(sub.batt / drainAt(RUN.electric[order])) +
+          ".",
+  );
+  /* the two gases: what is left before the limit that forces her up, plus the hours the stores can hold it off */
+  const gas = (id, limit, hours) =>
+    say(
+      id,
+      hours <= 0
+        ? "At the critical level (" + limit + ") now."
+        : (sub.airing ? "Fresh air coming in. Shut down from now, critical (" : "Critical (") +
+            limit +
+            ") in " +
+            about(hours) +
+            ".",
+    );
+  gas("rO2", "16%", (sub.o2 - 16) / O2_FALL + sub.oxy * STORES);
+  gas("rCO2", "4%", (4 - sub.co2) / CO2_RISE + sub.lime * STORES);
+  const drain = DRINK - (diesels && sub.fuel > 0 ? STILL : 0);
+  say(
+    "rWater",
+    sub.water <= 0
+      ? "Water tanks dry."
+      : "Dry in " +
+          about((sub.water * WATER_L) / drain) +
+          (drain < DRINK ? " with the still running." : ". The still runs only on the diesels."),
+  );
+  const kn = diesels ? revs * (sub.engine === "snorkel" ? 1.3 : 1) : RUN.diesel[order],
+    oil = (sub.fuel * FUEL_T * 1000) / (oilAt(kn) + HOTEL * CHARGE_T * 1000 + STILL_OIL);
+  say(
+    "rFuel",
+    sub.fuel <= 0
+      ? "Bunkers empty."
+      : diesels
+        ? "Empty in " + about(oil) + " at this speed, not counting battery charging."
+        : "No oil burnt on batteries. On diesels " + ahead + ", lasts " + about(oil) + ".",
+  );
+  say("rFood", sub.food <= 0 ? "Larder empty." : "Larder empty in " + about(sub.food * FOOD_DAYS * 24) + ".");
+  /* lime starts once carbon dioxide reaches 1%, the bottles once oxygen is down to 19% */
+  const stores = Math.max(
+    0,
+    Math.min((1 - sub.co2) / CO2_RISE + sub.lime * STORES, (sub.o2 - 19) / O2_FALL + sub.oxy * STORES),
+  );
+  say(
+    "rStores",
+    Math.min(sub.lime, sub.oxy) <= 0
+      ? "Air stores spent. The Milk Cow brings more."
+      : (sub.airing ? "Not used while fresh air comes in. Shut down from now, spent in " : "Spent in ") +
+          about(stores) +
+          ".",
+  );
+}
 function showPlant() {
   const pct = sub.batt * 100,
     atPD = state.dive === "Periscope depth" && sub.tanks >= 1 && Math.abs(sub.d - PERISCOPE) < 1.6;
@@ -249,20 +325,12 @@ function showPlant() {
         ? "Lower the snorkel"
         : "Raise the snorkel";
   $("bSnort").setAttribute("aria-pressed", !!state.snort);
-  const up = chargeAt(sub.batt, revs, sub.engine),
-    use = drainAt(revs);
+  const up = chargeAt(sub.batt, revs, sub.engine);
   let t;
   if (sub.engine === "electric") {
-    const left = sub.batt / use;
     t =
       "On batteries, " +
       (revs < 0.3 ? "motors stopped" : revs < 6.2 ? "creeping motors" : "main motors") +
-      ": using " +
-      (use * 100).toFixed(use < 0.02 ? 1 : 0) +
-      "% an hour, " +
-      span(left) +
-      " left" +
-      (speed > 0.3 ? ", about " + Math.round(left * speed * KM) + " km" : "") +
       ".";
   } else if (sub.valve) t = "Snorkel valve shut by a wave. Diesels breathing the boat's own air.";
   else {
@@ -287,16 +355,9 @@ function showPlant() {
   else if (sub.d < 8 && rough.loss > 0.04)
     t = "Rough sea is costing about " + Math.round(rough.loss * 100) + "% of her speed. " + t;
   if (sub.d > 100) t += " Seabed " + Math.round(-sub.d - sea3.floorUnder()) + " m under the keel.";
-  const airing = sub.airing;
-  if (airing && (sub.co2 > 0.3 || sub.o2 < 20.5)) t += " Airing the boat.";
-  else if (!airing && (sub.lime <= 0 || sub.oxy <= 0))
-    t += " Air stores spent, so it is going stale. The supply boat brings more.";
-  if (sub.food <= 0) t += " The larder is empty. The supply boat brings more.";
   /* the same conditions as in the diving model: diesels turning, oil to burn and room in the tanks */
   const still = sub.engine !== "electric" && !sub.valve && sub.fuel > 0 && sub.water < 0.999;
-  if (still) t += " The still is running, slowing the fall in water.";
   $("aboard").textContent = still ? "On board \u00b7 still running" : "On board";
-  if (sub.water <= 0) t += " The water tanks are dry. Run the diesels or call the supply boat.";
   $("rWater").textContent = waterPct() + "%";
   $("rWater").style.color = sub.water < 0.15 ? "#ff9b7a" : "";
   $("rRun").textContent = Math.floor(sub.run).toLocaleString("en-GB") + " km";
@@ -305,11 +366,11 @@ function showPlant() {
   $("rFood").textContent = foodPct() + "%";
   $("rFood").style.color = sub.food < 0.15 ? "#ff9b7a" : "";
   if (state.meet) t = meetText() + " " + t;
-  if (sub.fuel <= 0) t = "Bunkers empty. " + t;
   const oil = sub.fuel * 100;
   $("rFuel").textContent = (oil < 10 ? oil.toFixed(1) : oil < 100 ? Math.floor(oil) : 100) + "%";
   $("rFuel").style.color = oil < 15 ? "#ff9b7a" : "";
   trends();
+  timeLeft();
   showMeet();
   $("plant").textContent =
     (sub.phase === "surfaced" || sub.phase === "submerged"

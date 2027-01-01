@@ -85,6 +85,7 @@ These are decisions, not accidents. Change them only when asked.
 - Periscope depth is 15 m to the keel. Both periscopes are up there, each worked up and down with the waves so only the head shows (the drawn keel depth wanders too, `sunk` in `rough-seas.js`), housed on the surface (the Periscope view still raises the attack one) and deeper.
 - The snorkel mast can be raised and lowered on the surface, where it has no effect on the engines. Ordered while diving, it rises on reaching periscope depth. A wave over its head shuts the valve.
 - Lighting is part of the hotel load, with no separate switch. The diesels burn oil for that load on the surface; the battery pays for it submerged.
+- Hovering a store shows how long it would last from the present state (`timeLeft` in `rough-seas.js`); for oxygen and CO2 it is the time to the limit that forces her up, if shut down. The header ignores the mouse except over those readings.
 - Reading arrows: one to four, stacked, green for improving and red for worsening (`TRENDS` in `rough-seas.js` holds the thresholds).
 
 ### Supply boat

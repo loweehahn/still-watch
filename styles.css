@@ -115,6 +115,10 @@ h1 small {
 #readout .stats div {
   min-width: 54px;
 }
+/* the header lets the mouse through to the sea, but a store must catch it for its hover text */
+#readout .group:not(:first-child) .stats div {
+  pointer-events: auto;
+}
 #readout span {
   display: block;
   font: 500 11px var(--display);
