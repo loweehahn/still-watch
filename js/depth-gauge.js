@@ -26,17 +26,18 @@ const depthGauge = (() => {
     `<circle class="case" cx="60" cy="60" r="58"/><circle class="face" cx="60" cy="60" r="54"/>` +
     face +
     `<path class="limit" d="M${ax} ${ay}A54 54 0 0 1 ${bx} ${by}"/>` +
-    `<text class="cap" x="60" y="45">METRES</text><text class="set" id="depthOut" x="60" y="98"></text>` +
+    `<text class="cap" x="60" y="45">METRES</text>` +
     `<g class="mark"><path d="M60 13L54.5 2.5H65.5Z"/></g>` +
+    `<g class="ghost"><path d="M58.6 70L59.4 16H60.6L61.4 70Z"/></g>` +
     `<g class="needle"><path d="M58.6 70L59.4 16H60.6L61.4 70Z"/></g>` +
     `<circle class="hub" cx="60" cy="60" r="4.5"/></svg>`;
   const mark = el.querySelector(".mark"),
-    needle = el.querySelector(".needle");
+    needle = el.querySelector(".needle"),
+    ghost = el.querySelector(".ghost");
   function show(actual = 0) {
     needle.style.transform = `rotate(${deg(actual)}deg)`;
     mark.style.transform = `rotate(${deg(state.depth)}deg)`;
     el.classList.toggle("idle", state.dive !== "Set depth");
-    $("depthOut").textContent = state.depth + " m";
     el.setAttribute("aria-valuenow", state.depth);
     el.setAttribute("aria-valuetext", "Ordered " + state.depth + " metres, now " + Math.round(actual));
   }
@@ -59,16 +60,27 @@ const depthGauge = (() => {
     return (Math.atan2(e.clientX - r.x - r.width / 2, r.y + r.height / 2 - e.clientY) * 180) / Math.PI;
   };
   const turn = (a) => choose(((clamp(a, -135, 135) + 135) / 270) * TOP);
+  /* a mouse resting on the face shows where a click would put the order, without giving it */
+  function preview(e) {
+    const on = !!e && !turning && e.pointerType !== "touch";
+    if (on) {
+      const m = clamp(Math.round(((clamp(angle(e), -135, 135) + 135) / 270) * TOP), MIN, DESIGN);
+      ghost.style.transform = `rotate(${deg(m)}deg)`;
+    }
+    ghost.classList.toggle("on", on);
+  }
+  el.onpointerleave = () => preview();
   el.onpointerdown = (e) => {
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
     el.focus();
     turning = true;
+    preview();
     last = clamp(angle(e), -135, 135);
     turn(last);
   };
   el.onpointermove = (e) => {
-    if (!turning) return;
+    if (!turning) return preview(e);
     const a = angle(e);
     /* crossing the gap at the foot of the dial must not swing from one end to the other */
     if (Math.abs(a - last) > 180) return;
@@ -104,6 +116,7 @@ const depthGauge = (() => {
 (() => {
   const box = $("dial"),
     button = $("bDial"),
+    supply = document.querySelector("#readout .supply"),
     KEY = "still-watch-dial";
   let at = {};
   try {
@@ -116,6 +129,9 @@ const depthGauge = (() => {
   };
   /* kept wholly on screen, whatever the window has shrunk to since it was put there */
   function place() {
+    /* as wide as the Milk Cow's box, but no more than a phone or a low window can spare */
+    const wide = supply.offsetWidth;
+    if (wide) box.style.width = Math.min(wide, innerWidth * 0.45, innerHeight * 0.5) + "px";
     const under = $("readout").getBoundingClientRect().bottom,
       x = Number.isFinite(at.x) ? at.x : 16,
       y = Number.isFinite(at.y) ? at.y : under + 12;
@@ -160,6 +176,7 @@ const depthGauge = (() => {
     if (e.isTrusted && e.target.id === "dive-Set-depth" && box.hidden) toggle(true);
   });
   addEventListener("resize", () => !box.hidden && place());
+  new ResizeObserver(() => !box.hidden && place()).observe(supply);
   open(!at.off);
   /* the top panel has its readings, and so its height, only once everything has loaded */
   requestAnimationFrame(() => !box.hidden && place());

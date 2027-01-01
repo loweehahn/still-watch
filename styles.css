@@ -399,6 +399,8 @@ button[aria-disabled="true"] {
 }
 #dial {
   position: fixed;
+  box-sizing: border-box;
+  width: 142px;
   z-index: 3;
   padding: 2px 8px 8px;
   background: var(--panel);
@@ -433,8 +435,8 @@ button[aria-disabled="true"] {
   cursor: pointer;
 }
 #depth {
-  width: 124px;
-  height: 124px;
+  width: 100%;
+  aspect-ratio: 1;
   flex: none;
   cursor: grab;
   touch-action: none;
@@ -483,11 +485,6 @@ button[aria-disabled="true"] {
   letter-spacing: 0.12em;
   fill: var(--muted);
 }
-#depth .set {
-  font-size: 16px;
-  font-weight: 600;
-  fill: var(--brass);
-}
 #depth .limit {
   fill: none;
   stroke: #ff9b7a;
@@ -504,11 +501,19 @@ button[aria-disabled="true"] {
   fill: #f2f5f3;
   transition: transform 0.4s linear;
 }
+#depth .ghost {
+  transform-origin: 60px 60px;
+  fill: var(--brass);
+  opacity: 0;
+  pointer-events: none;
+}
+#depth .ghost.on {
+  opacity: 0.6;
+}
 #depth .hub {
   fill: var(--brass);
 }
-#depth.idle .mark,
-#depth.idle .set {
+#depth.idle .mark {
   opacity: 0.55;
 }
 #scope {
@@ -596,9 +601,5 @@ button[aria-disabled="true"] {
   }
   input[type="range"] {
     width: 140px;
-  }
-  #depth {
-    width: 104px;
-    height: 104px;
   }
 }

@@ -71,7 +71,7 @@ console.log(sub.d, sub.batt, sub.phase);'
 | Sea, sky, underwater, split waterline | `sea.js`, `sky-ocean.js`, `underwater.js`, `waterline.js` |
 | Spray, wake, mast wash | `spray.js`, `gpu-*.js`, `mast-wash.js` |
 | Animals | `wildlife.js` (gulls, dolphins), `small-life.js`, `sealife.js` and `creature-models.js` |
-| Camera, views, panels and buttons | `camera.js`, `controls.js`, `save-file.js`, `depth-gauge.js` (floating ordered depth dial; its place and whether it is hidden are kept under `still-watch-dial`, outside the save) |
+| Camera, views, panels and buttons | `camera.js`, `controls.js`, `save-file.js`, `depth-gauge.js` (floating ordered depth dial, as wide as the From the Milk Cow box and capped on small screens; its place and whether it is hidden are kept under `still-watch-dial`, outside the save) |
 | Weather, clock, moon, sound, log | `weather.js`, `moon.js`, `sound.js`, `ships-log.js` |
 
 ## How the voyage behaves
