@@ -152,13 +152,6 @@ function diveOrdered() {
   save();
   showPlant();
 }
-$("depth").value = state.depth;
-$("depth").oninput = (e) => {
-  state.depth = +e.target.value;
-  $("depthOut").textContent = state.depth + " m";
-  if (state.dive !== "Set depth") order("Set depth");
-  save();
-};
 $("bSnort").onclick = () => {
   state.snort = !state.snort;
   save();
@@ -230,7 +223,7 @@ function showPlant() {
   $("rDepth").textContent = sub.d < 7.2 ? "Surface" : (sub.d + sunk()).toFixed(1) + " m";
   $("rBatt").textContent = (pct < 10 ? pct.toFixed(1) : Math.round(pct)) + "%";
   $("rBatt").style.color = sub.batt < 0.2 ? "#ff9b7a" : "";
-  $("depthOut").textContent = state.depth + " m";
+  depthGauge.show(sub.d + sunk());
   $("rO2").textContent = sub.o2.toFixed(1) + "%";
   $("rO2").style.color = sub.o2 < 18 ? "#ff9b7a" : "";
   $("rCO2").textContent = sub.co2.toFixed(sub.co2 < 0.1 ? 2 : 1) + "%";

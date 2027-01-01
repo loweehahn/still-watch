@@ -90,6 +90,21 @@
 
     <ol class="hud" id="log" aria-live="polite"></ol>
 
+    <div class="hud" id="dial">
+      <div id="dialGrip">
+        <span>Depth</span><button id="dialClose" aria-label="Hide the depth dial" title="Hide">&times;</button>
+      </div>
+      <div
+        id="depth"
+        role="slider"
+        tabindex="0"
+        aria-label="Ordered depth to the keel in metres"
+        aria-valuemin="20"
+        aria-valuemax="135"
+        title="Turn the brass marker to order a depth"
+      ></div>
+    </div>
+
     <div class="hud" id="dock">
       <fieldset>
         <legend>View</legend>
@@ -99,17 +114,7 @@
         <legend>Diving</legend>
         <div class="seg">
           <div class="seg" id="dives"></div>
-          <div id="depthBox">
-            <input
-              id="depth"
-              type="range"
-              min="20"
-              max="135"
-              step="1"
-              value="60"
-              aria-label="Depth to the keel in metres"
-            /><output id="depthOut" for="depth">60 m</output>
-          </div>
+          <button id="bDial" aria-pressed="true" title="Hide the depth dial">Depth dial</button>
           <button id="bSnort" aria-pressed="false" title="Raise the snorkel">Snorkel</button>
           <button
             id="bCow"
@@ -239,6 +244,7 @@
         "save-file",
         "underwater",
         "diving",
+        "depth-gauge",
         "rough-seas",
         "supply-boat",
         "social",
