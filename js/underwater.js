@@ -182,11 +182,12 @@ const sea3 = (function () {
         return vec3(p.x, p.y.add(wave.mul(back).mul(0.08)), p.z);
       },
       colour: ({ local }) => ({
+        /* the eye opens up after dark, so hold them down to shapes in the gloom */
         c: TSL.mix(
           TSL.vec3(0.95, 0.72, 0.66),
           TSL.vec3(0.62, 0.3, 0.3),
           TSL.smoothstep(-0.02, 0.09, local.y),
-        ),
+        ).mul(TSL.mix(TSL.float(0.25), TSL.float(1), U.uDay)),
       }),
     }),
     squid = new THREE.InstancedMesh(squidGeo, squidMat, SQUIDS),
@@ -642,7 +643,10 @@ const sea3 = (function () {
         krill.a[i * 3 + 2] = s.z + k.z + Math.cos(T * 1.1 + k.p) * 0.18;
       });
       krill.attr.needsUpdate = true;
-      krill.m.color.set(0xff9a80).lerp(tint, 0.2);
+      krill.m.color
+        .set(0xff9a80)
+        .lerp(tint, 0.2)
+        .multiplyScalar(lerp(0.15, 1, dayness)); /* unlit dots, so dim them by hand */
 
       jelly.m.visible = JELLIES;
       jelly.l.forEach((j, i) => {
