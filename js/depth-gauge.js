@@ -13,24 +13,59 @@ const depthGauge = (() => {
         [x2, y2] = at(m, r2);
       return `<line class="${cls}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
     };
+  /* Drawn after the boat gauges of the time: a bolted case, a plain ivory face and a long black pointer */
   let face = "";
-  for (let m = 0; m <= TOP; m += 5) face += line(m, m % 20 ? 47 : 44, 51, m % 20 ? "tick" : "tick major");
+  for (let m = 0; m <= TOP; m += 2) {
+    const major = m % 20 === 0,
+      ten = m % 10 === 0;
+    face += line(m, major ? 40.5 : ten ? 42.5 : 44.5, 47, major ? "tick major" : ten ? "tick ten" : "tick");
+  }
   for (let m = 0; m <= TOP; m += 20) {
-    const [x, y] = at(m, 35);
+    const [x, y] = at(m, 33.5);
     face += `<text class="num" x="${x}" y="${y}">${m}</text>`;
   }
-  const [ax, ay] = at(DESIGN, 54),
-    [bx, by] = at(TOP, 54);
+  let screws = "";
+  for (let i = 0; i < 8; i++) {
+    const a = ((i + 0.5) * Math.PI) / 4,
+      x = (60 + 54.6 * Math.cos(a)).toFixed(2),
+      y = (60 + 54.6 * Math.sin(a)).toFixed(2);
+    screws +=
+      `<circle class="screw" cx="${x}" cy="${y}" r="2.4"/>` +
+      `<path class="slot" d="M${x} ${y}m-1.7 0h3.4" transform="rotate(${(i * 67) % 180} ${x} ${y})"/>`;
+  }
+  const stops = (list) => list.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("");
+  const [ax, ay] = at(DESIGN, 48.6),
+    [bx, by] = at(TOP, 48.6),
+    pointer =
+      `<path d="M59.75 13H60.25L61.9 45L60.8 55L61 72H59L59.2 55L58.1 45Z"/>` +
+      `<path d="M60 68a5 5 0 1 0 .01 0ZM60 71.4a2.2 2.2 0 1 1-.01 0Z" fill-rule="evenodd"/>`;
   el.innerHTML =
-    `<svg viewBox="0 0 120 120" aria-hidden="true">` +
-    `<circle class="case" cx="60" cy="60" r="58"/><circle class="face" cx="60" cy="60" r="54"/>` +
+    `<svg viewBox="0 0 120 120" aria-hidden="true"><defs>` +
+    `<linearGradient id="dialSteel" x1="0" y1="0" x2="0.6" y2="1">${stops([
+      [0, "#4a4f4d"],
+      [0.5, "#1c1f1f"],
+      [1, "#0b0c0c"],
+    ])}</linearGradient>` +
+    `<radialGradient id="dialIvory" cx="0.5" cy="0.44" r="0.58">${stops([
+      [0, "#e6dcbd"],
+      [0.75, "#d6caa6"],
+      [1, "#ac9d77"],
+    ])}</radialGradient>` +
+    `</defs>` +
+    `<circle class="case" cx="60" cy="60" r="59"/>` +
+    screws +
+    `<circle class="bezel" cx="60" cy="60" r="50.6"/><circle class="face" cx="60" cy="60" r="49.6"/>` +
     face +
-    `<path class="limit" d="M${ax} ${ay}A54 54 0 0 1 ${bx} ${by}"/>` +
-    `<text class="cap" x="60" y="45">METRES</text>` +
-    `<g class="mark"><path d="M60 13L54.5 2.5H65.5Z"/></g>` +
-    `<g class="ghost"><path d="M58.6 70L59.4 16H60.6L61.4 70Z"/></g>` +
-    `<g class="needle"><path d="M58.6 70L59.4 16H60.6L61.4 70Z"/></g>` +
-    `<circle class="hub" cx="60" cy="60" r="4.5"/></svg>`;
+    `<path class="limit" d="M${ax} ${ay}A48.6 48.6 0 0 1 ${bx} ${by}"/>` +
+    line(DESIGN, 40.5, 49.6, "danger") +
+    `<text class="cap" x="60" y="44">TIEFENMESSER</text>` +
+    `<text class="unit" x="60" y="77">Meter Wassersäule</text>` +
+    `<text class="maker" x="60" y="93">PETREL</text>` +
+    `<g class="mark"><path d="M60 14L54.6 2.6H65.4Z"/></g>` +
+    `<g class="ghost">${pointer}</g>` +
+    `<g class="needle">${pointer}</g>` +
+    `<circle class="hub" cx="60" cy="60" r="4.2"/><circle class="pin" cx="60" cy="60" r="1.3"/>` +
+    `<path class="glass" d="M18 40A46 46 0 0 1 102 40Q60 24 18 40Z"/></svg>`;
   const mark = el.querySelector(".mark"),
     needle = el.querySelector(".needle"),
     ghost = el.querySelector(".ghost");

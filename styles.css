@@ -479,62 +479,103 @@ button[aria-disabled="true"] {
   height: 100%;
 }
 #depth .case {
-  fill: var(--ink);
-  stroke: var(--brass);
-  stroke-width: 2.5;
+  fill: url(#dialSteel);
+  stroke: #050606;
+  stroke-width: 1;
+}
+#depth .screw {
+  fill: #6d716c;
+  stroke: #050606;
+  stroke-width: 0.6;
+}
+#depth .slot {
+  stroke: #17191a;
+  stroke-width: 0.8;
+}
+#depth .bezel {
+  fill: #050606;
+  stroke: #8a8f88;
+  stroke-width: 1.1;
 }
 #depth .face {
-  fill: #101c24;
+  fill: url(#dialIvory);
 }
 #depth .tick {
-  stroke: var(--muted);
+  stroke: #2b261c;
+  stroke-width: 0.45;
+}
+#depth .tick.ten {
   stroke-width: 0.8;
 }
 #depth .tick.major {
-  stroke: var(--text);
   stroke-width: 1.6;
 }
 #depth text {
-  fill: var(--text);
+  fill: #1d1a13;
   font-family: var(--display);
   text-anchor: middle;
   dominant-baseline: central;
 }
 #depth .num {
-  font-size: 9.5px;
+  font-size: 10px;
+  font-weight: 600;
 }
 #depth .cap {
-  font-size: 7px;
-  letter-spacing: 0.12em;
-  fill: var(--muted);
+  font-size: 5.6px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+#depth .unit {
+  font-size: 4.6px;
+}
+#depth .maker {
+  font-size: 4.6px;
+  letter-spacing: 0.24em;
 }
 #depth .limit {
   fill: none;
-  stroke: #ff9b7a;
-  stroke-width: 3;
+  stroke: #a62a1c;
+  stroke-width: 2;
+}
+#depth .danger {
+  stroke: #a62a1c;
+  stroke-width: 1.4;
 }
 #depth .mark,
-#depth .needle {
+#depth .needle,
+#depth .ghost {
   transform-origin: 60px 60px;
 }
 #depth .mark {
-  fill: var(--brass);
+  fill: #d8ad52;
+  stroke: #1b1408;
+  stroke-width: 0.9;
 }
 #depth .needle {
-  fill: #f2f5f3;
+  fill: #14110c;
+  filter: drop-shadow(0.8px 1.2px 0.8px rgba(0, 0, 0, 0.35));
   transition: transform 0.4s linear;
 }
 #depth .ghost {
-  transform-origin: 60px 60px;
-  fill: var(--brass);
+  fill: #8a5a12;
   opacity: 0;
   pointer-events: none;
 }
 #depth .ghost.on {
-  opacity: 0.6;
+  opacity: 0.55;
 }
 #depth .hub {
-  fill: var(--brass);
+  fill: #b8934a;
+  stroke: #2a1f0a;
+  stroke-width: 0.8;
+}
+#depth .pin {
+  fill: #2a1f0a;
+}
+#depth .glass {
+  fill: #fff;
+  opacity: 0.09;
+  pointer-events: none;
 }
 #depth.idle .mark {
   opacity: 0.55;
