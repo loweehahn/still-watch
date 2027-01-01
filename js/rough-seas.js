@@ -252,6 +252,11 @@ const hoverTip = (() => {
     },
   };
 })();
+/* hours until the battery is full: a steady rate to 80%, then slowing as the cells fill */
+const fullIn = () =>
+  sub.batt < 0.8
+    ? (0.8 - sub.batt) * 4.2 + 1.55
+    : (4.2 * Math.log(Math.max(1, (1 - (sub.batt - 0.8) * 3.75) / 0.27))) / 3.75;
 /* Hover text on the stores: how long each would last from here, at the diving model's own rates */
 function timeLeft() {
   const about = (h) => (h < 1 / 30 ? "under 2 min" : "about " + span(h)),
@@ -280,11 +285,13 @@ function timeLeft() {
           ", using " +
           (drainAt(revs) * 100).toFixed(drainAt(revs) < 0.02 ? 1 : 0) +
           "% an hour."
-        : "Not draining now. Submerged " +
-          ahead +
-          ", lasts " +
-          about(sub.batt / drainAt(RUN.electric[order])) +
-          ".",
+        : diesels && sub.batt <= 0.995 && chargeAt(sub.batt, revs, sub.engine)
+          ? "Charging, full in about " + span(fullIn()) + "."
+          : "Not draining now. Submerged " +
+            ahead +
+            ", lasts " +
+            about(sub.batt / drainAt(RUN.electric[order])) +
+            ".",
   );
   /* the two gases: what is left before the limit that forces her up, plus the hours the stores can hold it off */
   const gas = (id, limit, hours) =>
@@ -375,20 +382,12 @@ function showPlant() {
       ".";
   } else if (sub.valve) t = "Snorkel valve shut by a wave. Diesels breathing the boat's own air.";
   else {
-    let h = 0;
-    if (up) {
-      h =
-        sub.batt < 0.8
-          ? (0.8 - sub.batt) * 4.2 + 1.55
-          : (4.2 * Math.log(Math.max(1, (1 - (sub.batt - 0.8) * 3.75) / 0.27))) / 3.75;
-    }
+    /* while she is charging, the time to full is left to the battery's hover text */
     t =
-      (sub.engine === "snorkel" ? "Diesels on the snorkel: " : "Diesels: ") +
-      (sub.batt > 0.995
-        ? "batteries full."
-        : up
-          ? "charging, full in about " + span(h) + "."
-          : "all power to the screws, no charging at this speed.");
+      sub.batt <= 0.995 && up
+        ? ""
+        : (sub.engine === "snorkel" ? "Diesels on the snorkel: " : "Diesels: ") +
+          (sub.batt > 0.995 ? "batteries full." : "all power to the screws, no charging at this speed.");
   }
   if (sub.air < 1 && sub.airing) t += " Compressors charging the air flasks.";
   else if (sub.short()) t += " Too little compressed air to surface: snorkel to recharge.";
@@ -416,7 +415,7 @@ function showPlant() {
   $("plant").textContent =
     (sub.phase === "surfaced" || sub.phase === "submerged"
       ? ""
-      : sub.phase[0].toUpperCase() + sub.phase.slice(1) + ". ") + t;
+      : sub.phase[0].toUpperCase() + sub.phase.slice(1) + ". ") + t.trim();
   $("where").textContent =
     "Petrel, a Type XXI, " +
     (sub.d < 7.2
