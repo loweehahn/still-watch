@@ -111,10 +111,10 @@ function frame(now) {
     c.up.position.y = Math.sin(T * 1.5 + c.seed) * 0.005;
     c.head.rotation.y = c.offset + Math.sin(T * 0.23 + c.seed) * Math.sin(T * 0.071 + c.seed * 2) * c.look;
   });
-  moveCrew(dt, wx.sea < 0.9 && wx.rain < 0.2 && speed < 11 && !tooHot());
+  moveCrew(dt, wx.sea < 0.9 && wx.rain < 0.2 && wx.snow < 0.2 && speed < 11 && !tooHot());
   const dark = Math.max(U.uNight.value, wx.fog > 0.005 ? 0.6 : 0, (1 - dayness) * 0.9);
   const lit = dark * (sub.below > 0.3 ? 0 : 1); /* lamps out before diving */
-  const haze = clamp(wx.fog * 70 + wx.rain * 0.6, 0, 1),
+  const haze = clamp(wx.fog * 70 + wx.rain * 0.6 + wx.snow * 0.5, 0, 1),
     hdr = U.uHDR.value; /* wet air spreads the light */
   lamps.forEach((l) => {
     const breathe = 1 + 0.035 * Math.sin(T * 7.3 + l.seed) * Math.sin(T * 2.9 + l.seed * 2);
@@ -167,22 +167,34 @@ function frame(now) {
   }
   smoke.step(dt, -0.1);
   smoke.m.color.copy(U.uHorizon.value).multiplyScalar(0.75);
+  stepWind(dt);
+  stepSnow(dt);
+  /* it takes about a minute of snow to whiten her and longer to clear; a dive washes it all away */
+  const lies = clamp(wx.snow * 1.3, 0, 1) * (1 - 0.6 * smooth(0.9, 1.9, wx.sea));
+  if (sub.d > 9) uSnow.value = 0;
+  else uSnow.value += (lies - uSnow.value) * (1 - Math.exp(-dt / (lies > uSnow.value ? 35 : 90)));
   rain.visible = wx.rain > 0.03;
   if (rain.visible) {
     rain.material.opacity = 0.34 * wx.rain;
+    /* the wind, less her own way through it; each streak leans along the way its drop is going */
+    const vx = airWind.x - speed * 0.514,
+      vz = airWind.z,
+      lean = 1.1 / 28;
     for (let i = 0; i < RN; i++) {
       const d = drops[i];
       d.y -= 28 * dt;
-      d.x -= (4 + speed * 0.5) * dt;
+      d.x += vx * dt;
+      d.z += vz * dt;
       if (d.y < 0) {
         d.y += 35;
         d.x = rand(-45, 45);
         d.z = rand(-45, 45);
       }
-      if (d.x < -45) d.x += 90;
+      if (Math.abs(d.x) > 45) d.x -= Math.sign(d.x) * 90;
+      if (Math.abs(d.z) > 45) d.z -= Math.sign(d.z) * 90;
       const X = camera.position.x + d.x,
         Z = camera.position.z + d.z;
-      rainPos.set([X, d.y, Z, X + (0.14 + speed * 0.018), d.y + 1.1, Z], i * 6);
+      rainPos.set([X, d.y, Z, X - vx * lean, d.y + 1.1, Z - vz * lean], i * 6);
     }
     rainGeo.attributes.position.needsUpdate = true;
   }
@@ -294,6 +306,7 @@ function frame(now) {
   updateCamera(dt);
   sea3.step(dt, camUnder || LENS.split, -speed * 0.514);
   LENS.rain = rain.visible; /* remembered, since the underwater side hides them */
+  LENS.snow = snowfall.pts.visible;
   LENS.gulls = gulls.map((b) => b.g.visible);
   setSide(camUnder);
   const wantLift =

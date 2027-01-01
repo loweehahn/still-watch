@@ -4,6 +4,7 @@ const boat = new THREE.Group();
 scene.add(boat);
 const uBoatInv = TSL.uniform(new THREE.Matrix4()),
   uWet = TSL.uniform(0),
+  uSnow = TSL.uniform(0),
   uClipY = TSL.uniform(-1e5);
 function mat(color, extra) {
   const o = Object.assign({ color, rough: 0.56, metal: 0.16, wear: 0.25, boot: 0 }, extra),
@@ -68,6 +69,15 @@ function weather(m, wear, boot) {
     0,
     1,
   );
+  /* lies on whatever faces the sky, in patches at first, and never where the sea washes */
+  const lying = clamp(
+    smoothstep(0.55, 0.95, normalWorld.y.add(n2.sub(0.5).mul(0.5)))
+      .mul(smoothstep(0.9, 1.6, ship.y))
+      .mul(smoothstep(0, 0.6, uSnow.mul(1.35).sub(n1.mul(0.85))))
+      .mul(0.86),
+    0,
+    1,
+  );
   m.colorNode = Fn(() => {
     Discard(positionWorld.y.lessThan(uClipY)); /* nothing below the surface is mirrored */
     const run = texture(ripples, vec2(ship.x.add(ship.z).mul(0.61), ship.y.mul(0.03))).b;
@@ -91,9 +101,10 @@ function weather(m, wear, boot) {
     c = mix(c, vec3(0.62, 0.64, 0.62), salt.mul(wear).mul(n1.mul(0.14).add(0.04)));
     c = c.mul(one.sub(wet.mul(0.24)));
     if (boot > 0) c = mix(c.mul(vec3(0.3, 0.33, 0.36)), c, step(0.05, ship.y)); /* dark below the waterline */
-    return c;
+    return mix(c, vec3(0.76, 0.8, 0.85), lying);
   })();
-  m.roughnessNode = clamp(mix(materialRoughness.add(n2.sub(0.5).mul(0.08 * wear)), float(0.2), wet), 0.06, 1);
+  const slick = clamp(mix(materialRoughness.add(n2.sub(0.5).mul(0.08 * wear)), float(0.2), wet), 0.06, 1);
+  m.roughnessNode = mix(slick, float(0.92), lying);
   m.outputNode = Fn(() => {
     const Nw = normalWorld,
       Vw = normalize(cameraPosition.sub(positionWorld)),

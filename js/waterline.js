@@ -2,7 +2,16 @@
 /* ---------- the waterline: a lens that can be half in and half out of the sea ----------
    The lens is treated as a small upright port, R metres from its middle to its top. Wave heights across it give
    a wavy line: the screen above the line is drawn as if in air, below it as if in water. */
-const LENS = { R: 0.9, line: new Array(17).fill(-1), split: false, h: 0, share: 0, rain: false, gulls: [] };
+const LENS = {
+  R: 0.9,
+  line: new Array(17).fill(-1),
+  split: false,
+  h: 0,
+  share: 0,
+  rain: false,
+  snow: false,
+  gulls: [],
+};
 const lensRight = V3(0, 0, 0);
 function readLens() {
   camera.updateMatrixWorld();
@@ -35,6 +44,7 @@ function setSide(under) {
   smoke.pts.visible = !under;
   if (GPU.on) GPU.spray.mesh.visible = !under && GPU.rich.value > 0 && GPU.spray.live;
   rain.visible = !under && LENS.rain;
+  snowfall.pts.visible = !under && LENS.snow;
   gulls.forEach((b, i) => {
     b.g.visible = !under && LENS.gulls[i];
   });

@@ -154,6 +154,12 @@ const REMARKS = {
     "The watch turns its collars up.",
     "Water runs off noses faster than it can be wiped.",
   ],
+  snow: [
+    "Snow on the casing. The watch leaves footprints.",
+    "Flakes settle on the binoculars. Wipe, look, wipe again.",
+    "The sea swallows the snow without a sound.",
+    "A lookout wears a white cap he did not ask for.",
+  ],
   fog: [
     "Fog close all round. Everyone listens.",
     "The bow is more a rumour than a sight.",
@@ -284,6 +290,7 @@ function remark() {
     moonless: top && dark && moon.light < 0.06 && wx.over < 0.3 && wx.cloud < 0.6,
     dawn: top && sun > 5.5 && sun < 7.5,
     rain: top && wx.rain > 0.3,
+    snow: top && wx.snow > 0.3,
     fog: top && wx.fog > 0.008,
     rough: top && wx.sea > 1.3,
     glass: top && wx.sea < 0.4 && wx.rain < 0.2,

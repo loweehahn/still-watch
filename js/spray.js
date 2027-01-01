@@ -26,6 +26,7 @@ function particles(n, color, size) {
   return {
     m,
     pts,
+    attr,
     emit(p, v, life) {
       const q = list[(next = (next + 1) % n)];
       q.p.copy(p);
@@ -655,3 +656,58 @@ const rain = new THREE.LineSegments(
 );
 rain.frustumCulled = false;
 scene.add(rain);
+
+/* ---------- falling snow ---------- */
+const FLAKES = 3600,
+  FLAKE_BOX = 52,
+  snowfall = particles(FLAKES, 0xffffff, 0.22),
+  flakes = Array.from({ length: FLAKES }, () => ({
+    x: rand(0, FLAKE_BOX),
+    y: rand(0, 30),
+    z: rand(0, FLAKE_BOX),
+    fall: rand(0.8, 1.7),
+    sway: rand(0, TAU),
+  }));
+snowfall.pts.visible = false;
+snowfall.pts.renderOrder = 5;
+/* which way the air carries rain and snow, as metres a second towards the bow (x) and to starboard (z) */
+const airWind = { x: -7, z: 2.8 };
+function windAboard() {
+  const ms = wx.wind * 13; /* the wind is held as a share of a strong breeze, 13 metres a second */
+  if (state.weather !== "Live" || LIVE_WIND.from === null) return [-0.93 * ms, 0.37 * ms];
+  const off = ((LIVE_WIND.from + 180 - course) * Math.PI) / 180;
+  return [Math.cos(off) * ms, Math.sin(off) * ms];
+}
+/* eased, so that a new report swings the weather round and does not jerk it */
+function stepWind(dt) {
+  const [x, z] = windAboard(),
+    turn = 1 - Math.exp(-dt / 2);
+  airWind.x += (x - airWind.x) * turn;
+  airWind.z += (z - airWind.z) * turn;
+}
+/* they fill a box that travels with the camera, drifting downwind and astern as she moves */
+function stepSnow(dt) {
+  snowfall.pts.visible = wx.snow > 0.03;
+  if (!snowfall.pts.visible) return;
+  const attr = snowfall.attr,
+    a = attr.array,
+    n = Math.round(FLAKES * clamp(wx.snow, 0, 1)),
+    wrap = (v, c) => c + ((((v - c) % FLAKE_BOX) + FLAKE_BOX * 1.5) % FLAKE_BOX) - FLAKE_BOX / 2;
+  for (let i = 0; i < n; i++) {
+    const f = flakes[i];
+    f.sway += dt * 1.4;
+    f.y -= f.fall * dt;
+    if (f.y < 0) f.y += 30;
+    /* the wind, less her own way through it, and a flutter */
+    f.x = wrap(f.x + (airWind.x - speed * 0.514 + Math.sin(f.sway) * 0.35) * dt, camera.position.x);
+    f.z = wrap(f.z + (airWind.z + Math.cos(f.sway) * 0.35) * dt, camera.position.z);
+    a[i * 3] = f.x;
+    a[i * 3 + 1] = f.y;
+    a[i * 3 + 2] = f.z;
+  }
+  snowfall.pts.count = n;
+  attr.needsUpdate = true;
+  /* snow shows only by the light that falls on it */
+  snowfall.m.color.setScalar(lerp(0.2, 1, dayness));
+  snowfall.m.opacity = 0.9;
+}

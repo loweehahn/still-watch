@@ -64,19 +64,14 @@ const RAIN = {
   65: 1,
   66: 0.6,
   67: 1,
-  71: 0.2,
-  73: 0.3,
-  75: 0.45,
-  77: 0.2,
   80: 0.6,
   81: 0.9,
   82: 1,
-  85: 0.3,
-  86: 0.45,
   95: 0.9,
   96: 1,
   99: 1,
 };
+const SNOW = { 71: 0.35, 73: 0.65, 75: 1, 77: 0.25, 85: 0.5, 86: 0.85 };
 const SKY = {
   0: "clear",
   1: "mostly clear",
@@ -120,8 +115,14 @@ function toScene(now, waves) {
     u = now.wind_speed_10m || 0,
     cloud = clamp((now.cloud_cover || 0) / 100, 0, 1);
   const fog = code === 45 || code === 48,
-    rain = RAIN[code] || 0;
-  const over = Math.max(smooth(0.6, 0.95, cloud), rain ? clamp(0.45 + rain * 0.55, 0, 1) : 0, fog ? 0.7 : 0);
+    rain = RAIN[code] || 0,
+    snow = SNOW[code] || 0,
+    falling = Math.max(rain, snow);
+  const over = Math.max(
+    smooth(0.6, 0.95, cloud),
+    falling ? clamp(0.45 + falling * 0.55, 0, 1) : 0,
+    fog ? 0.7 : 0,
+  );
   return {
     sea:
       typeof waves === "number"
@@ -130,7 +131,8 @@ function toScene(now, waves) {
     cloud: clamp(0.12 + cloud * 0.85, 0, 0.97),
     over,
     rain,
-    fog: fog ? 0.0105 : lerp(0.00048, 0.0014, over) + rain * 0.001,
+    snow,
+    fog: fog ? 0.0105 : lerp(0.00048, 0.0014, over) + rain * 0.001 + snow * 0.002,
     wind: clamp(u / 13, 0.12, 1),
   };
 }
@@ -164,7 +166,7 @@ async function goLive() {
       getJSON(
         "https://api.open-meteo.com/v1/forecast?" +
           q +
-          "&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m&daily=sunrise,sunset&wind_speed_unit=ms&timeformat=unixtime&timezone=auto&forecast_days=1",
+          "&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m&daily=sunrise,sunset&wind_speed_unit=ms&timeformat=unixtime&timezone=auto&forecast_days=1",
       ),
       getJSON(
         "https://marine-api.open-meteo.com/v1/marine?" +
@@ -176,6 +178,7 @@ async function goLive() {
     const now = air.current,
       waves = sea && sea.current ? sea.current.wave_height : null;
     Object.assign(LIVE, toScene(now, waves));
+    LIVE_WIND.from = Number.isFinite(now.wind_direction_10m) ? now.wind_direction_10m : null;
     LIVE.swell = swellReport(sea && sea.current);
     const wasHot = tooHot();
     LIVE.temp = now.temperature_2m;
@@ -219,7 +222,7 @@ async function goLive() {
         (LIVE.swell
           ? ", swell " + LIVE.swell.height.toFixed(1) + " m every " + Math.round(LIVE.swell.period) + " s"
           : ", no sea data here, swell about " +
-            swellGuess(LIVE.wind, LIVE.rain).toFixed(1) +
+            swellGuess(LIVE.wind, precipitation()).toFixed(1) +
             " m from wind and rain") +
         (rise && set ? ". Sunrise " + clock(daylight.rise) + ", sunset " + clock(daylight.set) : "") +
         ". Read at " +

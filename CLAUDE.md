@@ -58,7 +58,7 @@ console.log(sub.d, sub.batt, sub.phase);'
 
 - Drawing and sound stop when the window loses focus (`main.js`). In automated browsers this shows as a frozen "paused" screen.
 - `HOSTED` (a claude.ai copy) disables everything that goes online or asks for location. Live weather and place search use Open-Meteo, with coordinates rounded to one decimal place.
-- `js/` is fetched with `cache: "no-cache"` before loading, so a normal reload picks up changes.
+- `js/` and `styles.css` are fetched with `cache: "no-cache"` before loading (the fetched styles replace the linked ones), so a normal reload picks up changes.
 
 ## Where things live
 
@@ -101,6 +101,8 @@ These are decisions, not accidents. Change them only when asked.
 
 - Live weather drives sky, wind sea and wind. The long swell follows the marine forecast, or is estimated from wind and rain where there is no sea data. The only effect of temperature: at 30°C or more (`tooHot` in `weather.js`, live weather only) the idle hands go below, and visitors still cross but go straight down the other boat's hatch (air conditioning is assumed to be enough). The bridge watch and hose hands stay. In live weather the Sea reading follows the swell alone (`seaWord`; set weathers use the wind sea); the hose, dive and speed rules still use the wind sea (`wx.sea`) alone.
 - Whale, turtle and shark (`hidden: true` in `sealife.js`) and jellyfish (`JELLIES` in `underwater.js`) are switched off but kept. Small life shown: dolphins, gulls, flying fish and night sea sparkle (`small-life.js`), and fish, squid and krill under water.
+- Snow (`wx.snow`, from the snow weather codes or the Snow set weather) is kept apart from rain: flakes fall (`spray.js`), carried by the wind's strength and, in live weather, its compass direction (`LIVE_WIND`) against the course, snow settles on upward faces of the boat (`uSnow`, not saved, washed off by a dive) and the idle hands go below. It makes no sound.
+- Rain and snow share one wind (`airWind` in `spray.js`): real speed and direction in live weather, a fixed direction otherwise. Waves do not turn with it.
 - The sun and moon are placed by compass bearing less the course: east at sunrise, south at noon, west at sunset.
 - In live weather at a chosen place the ship's clock and date are that place's (`shipZone`, `shipDate` in `saved-state.js`; `state.place.offset` comes with the weather report). Otherwise they are the player's. Use `shipDate`, not `new Date()`, for anything shown as ship time; log entries keep their offset in `z`.
 - Compare times of day with sunrise and sunset through `solarHour`, never assume `rise < set`.
@@ -116,7 +118,7 @@ These are decisions, not accidents. Change them only when asked.
 
 - Scripts share global scope, so `state`, `sub`, `cam`, `boat` and `renderer` can be read and set from the console.
 - Keep focus or the loop pauses; an automated browser needs `document.hasFocus = () => true` followed by a `focus` event.
-- A browser may cache `js/` and `styles.css`; `fetch(path, { cache: "reload" })` before reloading a test tab.
+- A test server may let the browser cache `js/` and `styles.css`; `fetch(path, { cache: "reload" })` before reloading a test tab.
 - Saved state persists in the test origin too. Testing on another port keeps it away from a real voyage.
 - Check a phone width (375 px) as well as desktop for any panel change.
 

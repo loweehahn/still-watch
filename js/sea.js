@@ -21,6 +21,8 @@ const WAVES = SWELL_BASE.map(([n, m, a]) => {
 /* Where the forecast has no sea data (inland, or too sheltered for it), a height in metres made up from the
    live wind (0 to 1) and rain (0 to 1). Real swell comes from distant storms: this is for the look of it. */
 const swellGuess = (wind, rain) => 0.35 + 1.6 * wind + 0.5 * rain;
+/* snow stirs the estimate as the light rain it was once counted as */
+const precipitation = () => Math.max(LIVE.rain, LIVE.snow * 0.45);
 /* the Sea reading: in live weather it follows the swell alone (forecast, or the estimate). The set
    weathers have no swell of their own, so there it follows the wind sea. */
 function seaWord(sea) {
@@ -28,7 +30,7 @@ function seaWord(sea) {
   const swell = live
     ? live.height
     : state.weather === "Live" && LIVE.swell === null
-      ? swellGuess(LIVE.wind, LIVE.rain)
+      ? swellGuess(LIVE.wind, precipitation())
       : null;
   const value = swell === null ? sea : swell;
   const marks = swell === null ? [0.45, 0.95, 1.6] : [0.7, 1.2, 1.8]; /* the swell marks are metres */
@@ -40,7 +42,7 @@ function swellWanted() {
   return SWELL_BASE.map(([n, m, a], i) => {
     if (!live) {
       const guess = state.weather === "Live" && LIVE.swell === null;
-      return [n, m, guess ? a * swellGuess(LIVE.wind, LIVE.rain) : a];
+      return [n, m, guess ? a * swellGuess(LIVE.wind, precipitation()) : a];
     }
     const rel = ((live.from - course + [0, -12, 14][i]) * Math.PI) / 180,
       period = clamp(live.period, 5, 18) * [1, 0.87, 1.15][i],

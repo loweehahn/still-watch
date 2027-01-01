@@ -29,6 +29,8 @@ const nextDay = (date) => {
 };
 const isDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s));
 const LIVE = Object.assign({}, WEATHER.Fair); /* replaced by each weather report */
+/* the compass bearing the reported wind blows from; null until there is a report */
+const LIVE_WIND = { from: null };
 const VIEWS = ["Drift", "Orbit", "Tower", "Bridge", "Waterline", "Gull", "Periscope", "Screws", "Rendezvous"];
 const state = {
   view: "Orbit",
