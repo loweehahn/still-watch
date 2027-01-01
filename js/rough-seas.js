@@ -208,15 +208,50 @@ function trends() {
     mark.textContent = Array(t.n)
       .fill(t.up ? "\u25b2" : "\u25bc")
       .join("\n");
-    mark.title =
+    const words =
       t.name +
       (t.up ? " going up " : " going down ") +
       ["slowly", "steadily", "quickly", "very fast"][t.n - 1];
+    if (t.id === "rAir") mark.title = words; /* the one reading with no hover box of ours */
     mark.setAttribute("role", "img");
-    mark.setAttribute("aria-label", mark.title);
+    mark.setAttribute("aria-label", words);
     $(t.id).append(mark);
   });
 }
+/* Our own hover box: the browser's waits as long as it likes, and never appears over text that keeps changing */
+const hoverTip = (() => {
+  const tip = document.createElement("div");
+  tip.id = "tip";
+  tip.hidden = true;
+  document.body.append(tip);
+  let over = null,
+    timer = 0;
+  function show() {
+    const r = over.getBoundingClientRect();
+    tip.textContent = over.dataset.tip;
+    tip.hidden = false;
+    tip.style.left = clamp(r.x, 8, innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = r.bottom + 6 + "px";
+  }
+  function hide() {
+    clearTimeout(timer);
+    over = null;
+    tip.hidden = true;
+  }
+  addEventListener("blur", hide);
+  return {
+    watch(box) {
+      box.onpointerenter = () => {
+        over = box;
+        timer = setTimeout(show, 500);
+      };
+      box.onpointerleave = box.onpointercancel = hide;
+    },
+    refresh(box) {
+      if (box === over && !tip.hidden) show();
+    },
+  };
+})();
 /* Hover text on the stores: how long each would last from here, at the diving model's own rates */
 function timeLeft() {
   const about = (h) => (h < 1 / 30 ? "under 2 min" : "about " + span(h)),
@@ -225,7 +260,11 @@ function timeLeft() {
     diesels = sub.engine !== "electric" && !sub.valve,
     say = (id, text) => {
       const box = $(id).parentElement;
-      if (box.title !== text) box.title = text;
+      if (box.dataset.tip === text) return;
+      if (!box.dataset.tip) hoverTip.watch(box);
+      box.dataset.tip = text;
+      box.setAttribute("aria-description", text);
+      hoverTip.refresh(box);
     };
   say(
     "rBatt",
@@ -235,7 +274,9 @@ function timeLeft() {
         ? "Flat in " +
           about(sub.batt / drainAt(revs)) +
           " at this speed" +
-          (speed > 0.3 ? ", or " + Math.round((sub.batt / drainAt(revs)) * speed * KM) + " km" : "") +
+          (speed > 0.3
+            ? ", or " + Math.round((sub.batt / drainAt(revs)) * speed * KM * 0.1) * 10 + " km"
+            : "") +
           ", using " +
           (drainAt(revs) * 100).toFixed(drainAt(revs) < 0.02 ? 1 : 0) +
           "% an hour."
