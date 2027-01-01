@@ -1011,13 +1011,22 @@ const rig = (function () {
   })();
   /* ---- end of the screws ---- */
   const planes = [-1, 1].map((s) => {
-    const g = live(27.2, deckY(27.2) - 0.45, 0);
-    const f = add(
-      new THREE.BoxGeometry(1.25, 0.13, 2.1),
+    const g = live(27.2, deckY(27.2) - 0.45, 0),
+      root = sideZ(27.2, deckY(27.2) - 0.45) - 0.1;
+    /* a streamlined section, thinner and narrower outboard, the leading edge raked into a rounded tip */
+    const f = slab(
+      (u, c) => {
+        const v = 1 - (1 - u) ** 2 /* more rings where the tip curves */,
+          tip = Math.max(0, v - 0.68) / 0.32,
+          round = Math.sqrt(1 - 0.92 * tip * tip),
+          fore = lerp(0.72, 0.3, v),
+          aft = lerp(-0.62, -0.5, v),
+          mid = lerp(fore, aft, 0.6),
+          x = mid + (lerp(fore, aft, c) - mid) * round;
+        return [[x, 0, s * (root + 2.15 * v)], lerp(0.1, 0.055, v) * round * Math.max(0.1, foil(c, 0.18))];
+      },
+      1,
       M.fin,
-      0,
-      0,
-      s * (sideZ(27.2, deckY(27.2) - 0.45) + 0.95),
       g,
     );
     return { g, f, s };
