@@ -102,15 +102,7 @@ const SKY = {
   96: "thunderstorm with hail",
   99: "thunderstorm with hail",
 };
-/* the forecast's swell, or null inland */
-function swellReport(c) {
-  if (!c) return null;
-  const height = c.swell_wave_height,
-    period = c.swell_wave_period,
-    from = c.swell_wave_direction;
-  return [height, period, from].every(Number.isFinite) && period > 0 ? { height, period, from } : null;
-}
-function toScene(now, waves) {
+function toScene(now) {
   const code = now.weather_code,
     u = now.wind_speed_10m || 0,
     cloud = clamp((now.cloud_cover || 0) / 100, 0, 1);
@@ -124,10 +116,7 @@ function toScene(now, waves) {
     fog ? 0.7 : 0,
   );
   return {
-    sea:
-      typeof waves === "number"
-        ? clamp(waves / 1.17, 0.25, 2.3)
-        : seaFromWind(u) /* real wave height where there is sea nearby */,
+    sea: seaFromWind(u),
     cloud: clamp(0.12 + cloud * 0.85, 0, 0.97),
     over,
     rain,
@@ -162,24 +151,15 @@ async function goLive() {
     if (seq !== met.seq) return;
     showMet("Fetching the weather...");
     const q = "latitude=" + at.lat + "&longitude=" + at.lon;
-    const [air, sea] = await Promise.all([
-      getJSON(
-        "https://api.open-meteo.com/v1/forecast?" +
-          q +
-          "&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m&daily=sunrise,sunset&wind_speed_unit=ms&timeformat=unixtime&timezone=auto&forecast_days=1",
-      ),
-      getJSON(
-        "https://marine-api.open-meteo.com/v1/marine?" +
-          q +
-          "&current=wave_height,swell_wave_height,swell_wave_period,swell_wave_direction",
-      ).catch(() => null) /* inland has no waves */,
-    ]);
+    const air = await getJSON(
+      "https://api.open-meteo.com/v1/forecast?" +
+        q +
+        "&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m&daily=sunrise,sunset&wind_speed_unit=ms&timeformat=unixtime&timezone=auto&forecast_days=1",
+    );
     if (seq !== met.seq || state.weather !== "Live") return;
-    const now = air.current,
-      waves = sea && sea.current ? sea.current.wave_height : null;
-    Object.assign(LIVE, toScene(now, waves));
+    const now = air.current;
+    Object.assign(LIVE, toScene(now), { reported: true });
     LIVE_WIND.from = Number.isFinite(now.wind_direction_10m) ? now.wind_direction_10m : null;
-    LIVE.swell = swellReport(sea && sea.current);
     const wasHot = tooHot();
     LIVE.temp = now.temperature_2m;
     if (tooHot() !== wasHot)
@@ -218,12 +198,9 @@ async function goLive() {
         Math.round(now.temperature_2m) +
         "\u00b0C, " +
         words +
-        (typeof waves === "number" ? ", waves " + waves.toFixed(1) + " m" : "") +
-        (LIVE.swell
-          ? ", swell " + LIVE.swell.height.toFixed(1) + " m every " + Math.round(LIVE.swell.period) + " s"
-          : ", no sea data here, swell about " +
-            swellGuess(LIVE.wind, precipitation()).toFixed(1) +
-            " m from wind and rain") +
+        ", swell about " +
+        swellGuess(LIVE.wind, precipitation()).toFixed(1) +
+        " m from wind and rain" +
         (rise && set ? ". Sunrise " + clock(daylight.rise) + ", sunset " + clock(daylight.set) : "") +
         ". Read at " +
         clock(nowHour()) +

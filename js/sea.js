@@ -1,8 +1,8 @@
 "use strict";
 /* ---------- long swell (tile of 1024 m so the voyage never loses precision) ---------- */
 const TILE = 1024;
-/* Three swells running together. These are the gentle ones used by the set weathers; in live weather they are
-   rebuilt from the forecast's swell height, period and direction. n and m are whole waves across the tile. */
+/* Three swells running together. These are the gentle ones used by the set weathers; in live weather their
+   height is scaled by the wind and rain. n and m are whole waves across the tile. */
 const SWELL_BASE = [
   [9, 4, 0.3],
   [14, -3, 0.17],
@@ -18,42 +18,25 @@ const WAVES = SWELL_BASE.map(([n, m, a]) => {
   fitWave(w);
   return w;
 });
-/* Where the forecast has no sea data (inland, or too sheltered for it), a height in metres made up from the
-   live wind (0 to 1) and rain (0 to 1). Real swell comes from distant storms: this is for the look of it. */
+/* A swell height in metres made up from the live wind (0 to 1) and rain (0 to 1). Real swell comes from
+   distant storms: this is for the look of it. */
 const swellGuess = (wind, rain) => 0.35 + 1.6 * wind + 0.5 * rain;
 /* snow stirs the estimate as the light rain it was once counted as */
 const precipitation = () => Math.max(LIVE.rain, LIVE.snow * 0.45);
-/* the Sea reading: in live weather it follows the swell alone (forecast, or the estimate). The set
-   weathers have no swell of their own, so there it follows the wind sea. */
+/* true once live weather has reported, so the swell follows its wind and rain */
+const guessing = () => state.weather === "Live" && !!LIVE.reported;
+/* the Sea reading: in live weather it follows the estimated swell alone. The set weathers have no swell of
+   their own, so there it follows the wind sea. */
 function seaWord(sea) {
-  const live = state.weather === "Live" && LIVE.swell;
-  const swell = live
-    ? live.height
-    : state.weather === "Live" && LIVE.swell === null
-      ? swellGuess(LIVE.wind, precipitation())
-      : null;
-  const value = swell === null ? sea : swell;
-  const marks = swell === null ? [0.45, 0.95, 1.6] : [0.7, 1.2, 1.8]; /* the swell marks are metres */
+  const live = guessing(),
+    value = live ? swellGuess(LIVE.wind, precipitation()) : sea,
+    marks = live ? [0.7, 1.2, 1.8] /* metres */ : [0.45, 0.95, 1.6];
   return ["Smooth", "Slight", "Moderate", "Rough"][marks.filter((m) => value >= m).length];
 }
-/* what the three swells should be now. from: the compass bearing the swell comes from */
+/* what the three swells should be now */
 function swellWanted() {
-  const live = state.weather === "Live" && LIVE.swell;
-  return SWELL_BASE.map(([n, m, a], i) => {
-    if (!live) {
-      const guess = state.weather === "Live" && LIVE.swell === null;
-      return [n, m, guess ? a * swellGuess(LIVE.wind, precipitation()) : a];
-    }
-    const rel = ((live.from - course + [0, -12, 14][i]) * Math.PI) / 180,
-      period = clamp(live.period, 5, 18) * [1, 0.87, 1.15][i],
-      long = 1.56 * period * period /* deep water wavelength */,
-      waves = TILE / long;
-    return [
-      Math.round(-Math.cos(rel) * waves),
-      Math.round(-Math.sin(rel) * waves),
-      Math.min(a * clamp(live.height, 0.1, 4), 0.02 * long) /* never steeper than a real swell */,
-    ];
-  });
+  const scale = guessing() ? swellGuess(LIVE.wind, precipitation()) : 1;
+  return SWELL_BASE.map(([n, m, a]) => [n, m, a * scale]);
 }
 const waveUniform = WAVES.map(() => new THREE.Vector4());
 function stepWaves(dt = 0) {
