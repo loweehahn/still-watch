@@ -5,14 +5,14 @@
 const telegraph = (() => {
   /* name, centre of its sector in degrees from the top, and how wide that is */
   const ORDERS = [
-      ["Stop", -130.5, 35],
-      ["Slow", -95.5, 35],
-      ["Half", -60.5, 35],
-      ["Full", -25.5, 35],
+      ["Stop", -129.5, 37],
+      ["Slow", -92.5, 37],
+      ["Half", -55.5, 37],
+      ["Full", -18.5, 37],
     ],
     DRIVES = [
-      ["bDiesel", 43, 70],
-      ["bMotors", 113, 70],
+      ["bDiesel", 37, 74],
+      ["bMotors", 111, 74],
     ],
     ALL = [...ORDERS, ...DRIVES],
     /* drawn pointing up: a square to stop, one to three chevrons for speed, a drop of oil and a bolt */
@@ -64,13 +64,13 @@ const telegraph = (() => {
     `<text class="unit" x="60" y="94.5">FAHRT</text>` +
     `<text class="plate" x="60" y="101.5">MASCHINENTELEGRAF</text>` +
     art.shade +
-    /* a black pointer like the depth dial's, kept short of the lettering, and the brass knob at the rim it is
+    /* a black pointer like the depth dial's, reaching out under the symbols to the brass knob at the rim it is
        cranked by */
-    `<g class="lift"><g class="lever"><path d="M59.7 48.6H60.3L61.8 54L60.8 56.5L61 66H59L59.2 56.5L58.2 54Z"/>` +
+    `<g class="lift"><g class="lever"><path d="M59.75 13H60.25L61.9 45L60.8 55L61 68H59L59.2 55L58.1 45Z"/>` +
     `<circle class="index" cx="60" cy="6" r="5.9" fill="${art.url("Knob")}"/>` +
     `<circle cx="60" cy="6" r="1.8" fill="#3b2a09"/></g></g>` +
     signs +
-    `<g class="lift"><g class="answer"><path d="M60 49.4L62.3 56H57.7Z"/></g></g>` +
+    `<g class="lift"><g class="answer"><path d="M60 34L62.2 55H57.8Z"/></g></g>` +
     art.hub +
     art.glass +
     `</svg>`;
