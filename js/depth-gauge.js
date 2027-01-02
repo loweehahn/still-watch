@@ -165,7 +165,7 @@ const column = () => {
   const wide = innerWidth - 2 * GRID;
   return wide / Math.round(wide / GRID);
 };
-function floatPanel({ box, button, close, face, key, what, home, scale = 1 }) {
+function floatPanel({ box, button, close, face, key, what, home }) {
   const supply = document.querySelector("#readout .supply");
   let at = {};
   try {
@@ -183,8 +183,8 @@ function floatPanel({ box, button, close, face, key, what, home, scale = 1 }) {
     /* as wide as the Milk Cow's box, but no more than a phone or a low window can spare */
     const wide = supply.offsetWidth;
     if (wide) {
-      const most = Math.min(innerWidth * (scale > 1 ? 0.48 : 0.45), innerHeight * 0.5),
-        squares = Math.min(Math.round((wide * scale) / col), Math.floor(most / col));
+      const most = Math.min(innerWidth * 0.45, innerHeight * 0.5),
+        squares = Math.min(Math.round(wide / col), Math.floor(most / col));
       box.style.width = squares * col + "px";
     }
     box.style.height = "";
