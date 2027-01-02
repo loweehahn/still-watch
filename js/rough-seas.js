@@ -376,7 +376,6 @@ function timeLeft() {
 function showPlant() {
   const pct = sub.batt * 100,
     atPD = state.dive === "Periscope depth" && sub.tanks >= 1 && Math.abs(sub.d - PERISCOPE) < 1.6;
-  $("rDepth").textContent = sub.d < 7.2 ? "Surface" : (sub.d + sunk()).toFixed(1) + " m";
   $("rBatt").textContent = (pct < 10 ? pct.toFixed(1) : Math.round(pct)) + "%";
   $("rBatt").style.color = sub.batt < 0.2 ? "#ff9b7a" : "";
   depthGauge.show(sub.d + sunk());

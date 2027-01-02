@@ -711,75 +711,79 @@ button[aria-disabled="true"] {
   overflow: visible;
 }
 #tele .case {
-  fill: url(#teleGreen);
-  stroke: #151a0f;
+  fill: url(#teleSteel);
+  stroke: #050606;
   stroke-width: 1;
 }
 #tele .screw {
-  fill: #a7ab92;
-  stroke: #1c2213;
+  fill: #6d716c;
+  stroke: #050606;
   stroke-width: 0.6;
 }
 #tele .slot {
-  stroke: #2b3420;
+  stroke: #17191a;
   stroke-width: 0.8;
 }
 #tele .bezel {
-  fill: #1c2213;
-  stroke: #9aa681;
+  fill: #050606;
+  stroke: #8a8f88;
   stroke-width: 1.1;
 }
 #tele .face {
-  fill: url(#teleWhite);
+  fill: url(#teleIvory);
+}
+#tele .tick {
+  stroke: #2b261c;
+  stroke-width: 0.45;
 }
 #tele .sector {
   fill: transparent;
-  stroke: #3a3a32;
-  stroke-width: 0.6;
+  stroke: #2b261c;
+  stroke-width: 0.45;
 }
 #tele .sector.on {
-  fill: rgba(216, 173, 82, 0.6);
+  fill: rgba(138, 90, 18, 0.24);
 }
 #tele .sector.off {
-  fill: rgba(60, 62, 55, 0.35);
+  fill: rgba(43, 38, 28, 0.16);
   cursor: not-allowed;
 }
 #tele .sector.off.on {
-  fill: rgba(150, 128, 80, 0.55);
+  fill: rgba(43, 38, 28, 0.32);
 }
 #tele text {
-  fill: #17160f;
+  fill: #1d1a13;
   font-family: var(--display);
   text-anchor: middle;
   dominant-baseline: central;
   pointer-events: none;
 }
+/* a thin ring of the face's own colour, to part the lettering from a pointer under it */
 #tele .word,
 #tele .german {
   paint-order: stroke;
-  stroke: #ece8d6;
-  stroke-width: 1.8;
+  stroke: #d9cea9;
+  stroke-width: 1.1;
   stroke-linejoin: round;
 }
 #tele .word {
   font-size: 6.6px;
-  font-weight: 700;
+  font-weight: 600;
 }
 #tele .german {
   font-size: 4.4px;
-  font-weight: 600;
 }
 #tele text.stop {
   fill: #a62a1c;
 }
 #tele .knots {
   font-size: 8.6px;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 #tele .unit {
   font-size: 4.6px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.24em;
 }
 #tele .plate {
   font-size: 4.6px;
@@ -792,9 +796,7 @@ button[aria-disabled="true"] {
   transition: transform 0.25s ease-out;
 }
 #tele .answer {
-  fill: #d8ad52;
-  stroke: #1b1408;
-  stroke-width: 1.1;
+  fill: #a62a1c;
   transition-duration: 0.5s;
   pointer-events: none;
 }
@@ -802,36 +804,29 @@ button[aria-disabled="true"] {
   transition: none;
 }
 #tele .lever {
-  filter: drop-shadow(0.8px 1.2px 0.8px rgba(0, 0, 0, 0.4));
+  fill: #14110c;
+  filter: drop-shadow(0.8px 1.2px 0.8px rgba(0, 0, 0, 0.35));
 }
-#tele .arm {
-  fill: #b3271c;
-  stroke: #4d0f0a;
-  stroke-width: 0.8;
-}
-#tele .grip {
-  fill: #b3271c;
-  stroke: #4d0f0a;
+#tele .index {
+  fill: #d8ad52;
+  stroke: #1b1408;
   stroke-width: 0.9;
 }
-#tele .knob {
-  fill: #151410;
-}
 #tele .hub {
-  fill: #22231d;
-  stroke: #d8ad52;
-  stroke-width: 1.2;
+  fill: #b8934a;
+  stroke: #2a1f0a;
+  stroke-width: 0.8;
 }
 #tele .pin {
-  fill: #b9b39b;
+  fill: #2a1f0a;
 }
 #tele .glass {
   fill: #fff;
   opacity: 0.09;
   pointer-events: none;
 }
-#tele.held .grip {
-  fill: #6f625c;
+#tele.held .index {
+  fill: #8f8a78;
 }
 @media (max-width: 620px) {
   h1 {
