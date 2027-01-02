@@ -107,6 +107,21 @@
       ></div>
     </div>
 
+    <div class="hud" id="telegraph">
+      <div id="teleGrip">
+        <span>Engines</span
+        ><button id="teleClose" aria-label="Hide the engine telegraph" title="Hide">&times;</button>
+      </div>
+      <div
+        id="tele"
+        role="slider"
+        tabindex="0"
+        aria-label="Engine order"
+        aria-valuemin="0"
+        aria-valuemax="3"
+      ></div>
+    </div>
+
     <div class="hud" id="dock">
       <div class="tray" id="trayView" role="group" aria-label="View" hidden>
         <fieldset>
@@ -200,13 +215,14 @@
         </div>
       </fieldset>
       <fieldset>
-        <legend>Engine order</legend>
+        <legend>Propulsion</legend>
         <div class="seg">
-          <div class="seg" id="speeds"></div>
+          <div class="seg" id="speeds" hidden></div>
           <div class="seg" id="drive">
             <button id="bDiesel" aria-pressed="true">Diesel</button>
             <button id="bMotors" aria-pressed="false">Electric</button>
           </div>
+          <button id="bTele" aria-pressed="true" title="Hide the engine telegraph">Telegraph</button>
         </div>
       </fieldset>
       <div class="seg" id="menus">
@@ -281,6 +297,7 @@
         "diving",
         "depth-gauge",
         "rough-seas",
+        "telegraph",
         "supply-boat",
         "social",
         "waterline",

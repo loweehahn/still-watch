@@ -22,6 +22,8 @@ function showOrder() {
     b.disabled = hoveTo();
     b.title = hoveTo() ? "Engines are held while we meet the Milk Cow" : "";
   });
+  /* not there yet while the files before it are still loading */
+  if (typeof telegraph !== "undefined") telegraph.show();
 }
 function orderSpeed() {
   return sub.knots(engineOrder(), rough.eased ? EASE : 1);

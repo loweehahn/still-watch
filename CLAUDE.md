@@ -73,6 +73,7 @@ console.log(sub.d, sub.batt, sub.phase);'
 | Spray, wake, mast wash | `spray.js`, `gpu-*.js`, `mast-wash.js` |
 | Ice floes and bergs | `ice.js` |
 | Animals | `wildlife.js` (gulls, dolphins), `small-life.js`, `sealife.js` and `creature-models.js` |
+| Engine order telegraph | `telegraph.js` (floating, cranked by dragging; orders go through the hidden `#speeds` buttons; kept under `still-watch-telegraph`; `floatPanel` in `depth-gauge.js` handles both floating instruments) |
 | Camera, views, panels and buttons | `camera.js`, `controls.js`, `save-file.js`, `depth-gauge.js` (floating ordered depth dial in the style of a period boat gauge, with German face lettering as the real ones had; our own drawing; as wide as the From the Milk Cow box and capped on small screens; its place and whether it is hidden are kept under `still-watch-dial`, outside the save) |
 | Weather, clock, moon, lightning, sound, log | `weather.js`, `moon.js`, `storm.js`, `sound.js`, `ships-log.js` |
 

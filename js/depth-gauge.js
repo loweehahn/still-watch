@@ -153,19 +153,17 @@ const depthGauge = (() => {
   };
 })();
 
-/* The dial floats over the sea: drag it by its rim or title to put it anywhere, or hide it. */
-(() => {
-  const box = $("dial"),
-    button = $("bDial"),
-    supply = document.querySelector("#readout .supply"),
-    KEY = "still-watch-dial";
+/* Instruments that float over the sea: drag one by its rim or title to put it anywhere, or hide it. The
+   place and whether it is hidden are kept under their own key, outside the save. */
+function floatPanel({ box, button, close, face, key, what, home }) {
+  const supply = document.querySelector("#readout .supply");
   let at = {};
   try {
-    at = JSON.parse(localStorage.getItem(KEY)) || {};
+    at = JSON.parse(localStorage.getItem(key)) || {};
   } catch {}
   const keep = () => {
     try {
-      localStorage.setItem(KEY, JSON.stringify(at));
+      localStorage.setItem(key, JSON.stringify(at));
     } catch {}
   };
   /* kept wholly on screen, whatever the window has shrunk to since it was put there */
@@ -174,7 +172,7 @@ const depthGauge = (() => {
     const wide = supply.offsetWidth;
     if (wide) box.style.width = Math.min(wide, innerWidth * 0.45, innerHeight * 0.5) + "px";
     const under = $("readout").getBoundingClientRect().bottom,
-      x = Number.isFinite(at.x) ? at.x : 16,
+      x = Number.isFinite(at.x) ? at.x : home(box),
       y = Number.isFinite(at.y) ? at.y : under + 12;
     box.style.left = clamp(x, 0, Math.max(0, innerWidth - box.offsetWidth)) + "px";
     box.style.top = clamp(y, 0, Math.max(0, innerHeight - box.offsetHeight)) + "px";
@@ -183,12 +181,12 @@ const depthGauge = (() => {
     at.off = !v;
     box.hidden = !v;
     button.setAttribute("aria-pressed", v);
-    button.title = v ? "Hide the depth dial" : "Show the depth dial";
+    button.title = (v ? "Hide " : "Show ") + what;
     if (v) place();
   }
   let grab = null;
   box.onpointerdown = (e) => {
-    if (e.target.closest("#depth, button")) return;
+    if (e.target.closest(face + ", button")) return;
     e.preventDefault();
     box.setPointerCapture(e.pointerId);
     grab = [e.clientX - box.offsetLeft, e.clientY - box.offsetTop];
@@ -211,14 +209,27 @@ const depthGauge = (() => {
     keep();
   };
   button.onclick = () => toggle(box.hidden);
-  $("dialClose").onclick = () => toggle(false);
-  /* with the dial put away there would be no way to choose a depth, so asking for one brings it back */
-  document.addEventListener("click", (e) => {
-    if (e.isTrusted && e.target.id === "dive-Set-depth" && box.hidden) toggle(true);
-  });
+  close.onclick = () => toggle(false);
   addEventListener("resize", () => !box.hidden && place());
   new ResizeObserver(() => !box.hidden && place()).observe(supply);
   open(!at.off);
   /* the top panel has its readings, and so its height, only once everything has loaded */
   requestAnimationFrame(() => !box.hidden && place());
+  return { toggle };
+}
+
+(() => {
+  const dial = floatPanel({
+    box: $("dial"),
+    button: $("bDial"),
+    close: $("dialClose"),
+    face: "#depth",
+    key: "still-watch-dial",
+    what: "the depth dial",
+    home: () => 16,
+  });
+  /* with the dial put away there would be no way to choose a depth, so asking for one brings it back */
+  document.addEventListener("click", (e) => {
+    if (e.isTrusted && e.target.id === "dive-Set-depth" && $("dial").hidden) dial.toggle(true);
+  });
 })();

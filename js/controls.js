@@ -45,7 +45,7 @@ function showTray(id) {
 });
 /* a click on the sea, or Escape, puts the menu away */
 addEventListener("pointerdown", (e) => {
-  if (openTray && !e.target.closest("#dock, #bDock, #dial, #book")) showTray("");
+  if (openTray && !e.target.closest("#dock, #bDock, #dial, #telegraph, #book")) showTray("");
 });
 addEventListener("keydown", (e) => {
   if (openTray && e.key === "Escape") showTray("");
