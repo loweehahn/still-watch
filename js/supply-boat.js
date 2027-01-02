@@ -454,7 +454,8 @@ const cow = (function () {
     under = false /* does the weather call for her to be submerged? */,
     deep = 0 /* 0 surfaced, 1 at periscope depth */,
     ride = 0 /* height of the sea under her */,
-    lean = 0;
+    lean = 0,
+    way = 0 /* her own speed through the water, in knots */;
   const spot = V3(0, 0, 0);
   function step(dt) {
     const m = state.meet;
@@ -502,7 +503,9 @@ const cow = (function () {
     g.position.y = lerp(ride, ride - 9.8, deep);
     periscope.position.y = D + 3.5 + deep * 3.6;
     g.rotation.z = lean * (1 - deep) - ((under ? 1 : 0) - deep) * 0.05;
-    U.uCow.value.set(x, z, (1 - smooth(0.05, 0.5, deep)) * clamp(speed / 12, 0, 1));
+    /* she is still under way while coming up to us, though we lie stopped */
+    way += ((ph === "passage" ? 9 : ph === "approach" ? 4 : speed) - way) * (1 - Math.exp(-dt / 4));
+    U.uCow.value.set(x, z, (1 - smooth(0.05, 0.5, deep)) * clamp(way / 12, 0, 1));
     paddle(dt);
     lay(ph, m ? m.t : 0);
     /* our two hands climb out of the hatch and walk forward, and go back the same way */

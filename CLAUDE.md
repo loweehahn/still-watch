@@ -92,6 +92,7 @@ These are decisions, not accidents. Change them only when asked.
 
 - Phases: `passage`, `wait`, `approach`, `rig`, `pump`, `cast`, `company`, `recall`, `leave` (`SECS` gives the timings).
 - From the call until parting (every phase but `leave`) we lie stopped and the engine buttons are locked (`hoveTo`, `engineOrder`, `showOrder` in `rough-seas.js`); `state.speed` is kept and applies again afterwards. We never turn to meet her: she comes up from astern at 9 knots. Parting sets a random course.
+- Her bow wave and wake (`theirBow` and `theirs` in `sky-ocean.js`) follow her own speed (`way`), so they show while she comes up to us, and broaden when she is far off so her heading can be read.
 - She shadows from astern, dives when the sea passes 1.35 and surfaces below 1.2. The hose needs both boats surfaced and a sea under 1.3.
 - Resupply runs in real time and once per visit: rig 20 min, then everything at once (`FILL`: fuel 3 h, food 4 h, water 30 min, air stores 1 h from empty), then cast off 15 min. These are estimates. It carries on while the app is closed (`meetAway`). Nothing is kept topped up in `company`.
 - Visitors cross in the dinghy, three at a time (`social.js`); parting waits until all are home. A dive skips the dinghy.

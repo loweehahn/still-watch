@@ -772,7 +772,19 @@ const seaAbove = skinned(
       .mul(step(q.x, U.uCow.x.sub(30)))
       .mul(U.uCow.z)
       .mul(ragged.mul(0.7).add(0.5));
-    cover = max(max(cover, crest), max(churn, max(max(wash, roll), theirs)));
+    /* her bow wave: white water at the stem, peeling off down both sides, so you can see which way she heads */
+    const ahead = U.uCow.x.add(32).sub(q.x),
+      aft2 = max(ahead, 0),
+      side2 = q.y.sub(U.uCow.y).abs(),
+      flank = float(1).sub(exp(aft2.div(10).negate())).mul(2.9).add(0.3),
+      distant = smoothstep(150, 420, U.uCow.x.negate()); /* broader when far off, or it is lost to the eye */
+    const theirBow = exp(sq(side2.sub(flank).sub(0.4).sub(aft2.mul(0.28)).div(aft2.mul(0.05).add(distant.mul(2.2)).add(0.8))).negate())
+      .mul(exp(aft2.div(distant.mul(40).add(30)).negate()))
+      .mul(smoothstep(-1.5, 0.5, ahead))
+      .mul(U.uCow.z)
+      .mul(distant.mul(0.8).add(1.5))
+      .mul(ragged.mul(0.6).add(0.6));
+    cover = max(max(cover, crest), max(churn, max(max(wash, roll), max(theirs, theirBow))));
     cover = clamp(
       max(
         cover,
