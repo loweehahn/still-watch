@@ -178,6 +178,7 @@ function showDrive() {
     b.disabled = !up || (none && !pressed);
     b.title = !up ? "A choice on the surface only" : none ? why : what;
   });
+  if (typeof telegraph !== "undefined") telegraph.show();
 }
 $("bSnort").onclick = () => {
   state.snort = !state.snort;

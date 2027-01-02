@@ -1,81 +1,99 @@
-/* The engine order telegraph: swing the brass handle to ring down an order. The engine room answers with
-   the red pointer a moment later. It gives its orders through the hidden buttons in #speeds, so that the
-   rules for holding and restoring the engines live in one place. */
+/* The engine order telegraph: swing the red handle to ring down an order. Ahead orders lie on one side of
+   the face and the choice of diesels or motors on the other; the speed she is making shows at the top. The
+   engine room answers with the small brass pointer a moment later. Orders go through the hidden buttons in
+   #speeds and #drive, so that the rules for holding, refusing and restoring the engines live in one place. */
 const telegraph = (() => {
+  /* name, German lettering, centre of its sector in degrees from the top, and how wide that is */
   const ORDERS = [
-      ["Stop", "Stopp", -105],
-      ["Slow", "Langsam", -35],
-      ["Half", "Halbe", 35],
-      ["Full", "Voll", 105],
+      ["Stop", "Stopp", -119.25, 25.5],
+      ["Slow", "Langsame Fahrt", -93.75, 25.5],
+      ["Half", "Halbe Fahrt", -68.25, 25.5],
+      ["Full", "Große Fahrt", -42.75, 25.5],
     ],
-    SPAN = 70 /* degrees of face to each order */,
+    DRIVES = [
+      ["bDiesel", "Dieselmotoren", 55.5, 51, "Diesel"],
+      ["bMotors", "E-Maschinen", 106.5, 51, "Electric"],
+    ],
+    ALL = [...ORDERS, ...DRIVES],
     el = $("tele"),
     at = (d, r) => {
       const a = (d * Math.PI) / 180;
       return [(60 + r * Math.sin(a)).toFixed(2), (60 - r * Math.cos(a)).toFixed(2)];
     },
-    sector = (d) => {
+    sector = (d, span) => {
       const [a, b, c, e] = [
-        at(d - SPAN / 2, 47),
-        at(d + SPAN / 2, 47),
-        at(d + SPAN / 2, 14),
-        at(d - SPAN / 2, 14),
+        at(d - span / 2, 48),
+        at(d + span / 2, 48),
+        at(d + span / 2, 13),
+        at(d - span / 2, 13),
       ];
-      return `M${a}A47 47 0 0 1 ${b}L${c}A14 14 0 0 0 ${e}Z`;
+      return `M${a}A48 48 0 0 1 ${b}L${c}A13 13 0 0 0 ${e}Z`;
     },
     stops = (list) => list.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("");
-  /* Drawn to match the depth dial: a bolted case, a plain ivory face, German lettering and a long black
-     pointer, which here ends in the brass grip you crank it by */
+  /* Drawn after the telegraphs of the boats: a painted green case, a white face lettered round the spokes,
+     and a red handle reaching out past the rim. Our own drawing. */
   let face = "",
     words = "";
-  ORDERS.forEach(([name, german, d]) => {
-    const [x, y] = at(d, 33);
-    face += `<path class="sector" data-order="${name}" d="${sector(d)}"/>`;
+  const label = (key, d, r, big, small) => {
+    const [x, y] = at(d, r);
+    /* lettering runs along the spoke, the right way up on either side */
     words +=
-      `<text class="word" x="${x}" y="${(y - 2.5).toFixed(2)}">${name.toUpperCase()}</text>` +
-      `<text class="german" x="${x}" y="${(+y + 5.5).toFixed(2)}">${german}</text>`;
+      `<g transform="translate(${x} ${y}) rotate(${(d < 0 ? d + 90 : d - 90).toFixed(2)})">` +
+      `<text class="word ${key}" y="-2.4">${big}</text><text class="german ${key}" y="3.6">${small}</text></g>`;
+  };
+  ORDERS.forEach(([name, german, d, span]) => {
+    face += `<path class="sector" data-key="${name}" d="${sector(d, span)}"/>`;
+    label(name.toLowerCase(), d, 32, name.toUpperCase(), german);
+  });
+  DRIVES.forEach(([id, german, d, span, name]) => {
+    face += `<path class="sector" data-key="${id}" d="${sector(d, span)}"><title></title></path>`;
+    label(id, d, 31, name.toUpperCase(), german);
   });
   let screws = "";
   for (let i = 0; i < 8; i++) {
     const a = ((i + 0.5) * Math.PI) / 4,
-      x = (60 + 54.6 * Math.cos(a)).toFixed(2),
-      y = (60 + 54.6 * Math.sin(a)).toFixed(2);
+      x = (60 + 54 * Math.cos(a)).toFixed(2),
+      y = (60 + 54 * Math.sin(a)).toFixed(2);
     screws +=
       `<circle class="screw" cx="${x}" cy="${y}" r="2.4"/>` +
       `<path class="slot" d="M${x} ${y}m-1.7 0h3.4" transform="rotate(${(i * 67) % 180} ${x} ${y})"/>`;
   }
   el.innerHTML =
     `<svg viewBox="0 0 120 120" aria-hidden="true"><defs>` +
-    `<linearGradient id="teleSteel" x1="0" y1="0" x2="0.6" y2="1">${stops([
-      [0, "#4a4f4d"],
-      [0.5, "#1c1f1f"],
-      [1, "#0b0c0c"],
+    `<linearGradient id="teleGreen" x1="0" y1="0" x2="0.6" y2="1">${stops([
+      [0, "#8d9c72"],
+      [0.5, "#55633f"],
+      [1, "#2b3420"],
     ])}</linearGradient>` +
-    `<radialGradient id="teleIvory" cx="0.5" cy="0.44" r="0.58">${stops([
-      [0, "#e6dcbd"],
-      [0.75, "#d6caa6"],
-      [1, "#ac9d77"],
+    `<radialGradient id="teleWhite" cx="0.5" cy="0.44" r="0.58">${stops([
+      [0, "#f6f3e6"],
+      [0.75, "#e5e0cc"],
+      [1, "#b9b39b"],
     ])}</radialGradient>` +
     `</defs>` +
     `<circle class="case" cx="60" cy="60" r="59"/>` +
     screws +
-    `<circle class="bezel" cx="60" cy="60" r="50.6"/><circle class="face" cx="60" cy="60" r="49.6"/>` +
+    `<circle class="bezel" cx="60" cy="60" r="50"/><circle class="face" cx="60" cy="60" r="48.6"/>` +
     face +
+    `<text class="attention" x="60" y="22">Achtung!</text>` +
+    `<text class="knots" x="60" y="33"></text>` +
+    `<text class="unit" x="60" y="41">SPEED</text>` +
     `<text class="maker" x="60" y="90">PETREL</text>` +
     `<text class="plate" x="60" y="99">MASCHINENTELEGRAF</text>` +
-    `<g class="answer"><path d="M60 14L55 3H65Z"/></g>` +
-    `<g class="lever"><path d="M59.4 14H60.6L62.4 60L61.4 70H58.6L57.6 60Z"/>` +
-    `<circle class="grip" cx="60" cy="9" r="7"/><circle class="knob" cx="60" cy="9" r="2.6"/></g>` +
-    words /* over the pointer, so that the order it lies across can still be read */ +
-    `<circle class="hub" cx="60" cy="60" r="5.4"/><circle class="pin" cx="60" cy="60" r="1.6"/>` +
+    `<g class="lever"><path class="arm" d="M58.6 5H61.4L65 60H55Z"/>` +
+    `<circle class="grip" cx="60" cy="5" r="7.4"/><circle class="knob" cx="60" cy="5" r="3.6"/></g>` +
+    words /* over the handle, so that the order it lies across can still be read */ +
+    `<g class="answer"><path d="M60 37L63.2 60H56.8Z"/></g>` +
+    `<circle class="hub" cx="60" cy="60" r="7"/><circle class="pin" cx="60" cy="60" r="2.2"/>` +
     `<path class="glass" d="M18 40A46 46 0 0 1 102 40Q60 24 18 40Z"/></svg>`;
   const lever = el.querySelector(".lever"),
-    answer = el.querySelector(".answer");
+    answer = el.querySelector(".answer"),
+    knots = el.querySelector(".knots");
   const angle = (e) => {
     const r = el.getBoundingClientRect();
     return (Math.atan2(e.clientX - r.x - r.width / 2, r.y + r.height / 2 - e.clientY) * 180) / Math.PI;
   };
-  const nearest = (a) => ORDERS.reduce((best, o) => (Math.abs(o[2] - a) < Math.abs(best[2] - a) ? o : best));
+  const nearest = (a) => ALL.reduce((best, o) => (Math.abs(o[2] - a) < Math.abs(best[2] - a) ? o : best));
   /* the gong inside the telegraph, heard only with sea sounds on */
   function bell(times) {
     if (!snd.on || !snd.ctx) return;
@@ -90,24 +108,31 @@ const telegraph = (() => {
     under = "",
     shown = "",
     replying = 0;
-  function mark(name) {
-    el.querySelectorAll(".sector").forEach((s) => s.classList.toggle("on", s.dataset.order === name));
-  }
-  /* put the handle where the order stands, whoever gave it */
+  const lit = (key, on) => el.querySelector(`[data-key="${key}"]`).classList.toggle("on", on);
+  const current = () => ORDERS.find((o) => o[0] === engineOrder());
+  /* put the handle where the order stands, whoever gave it, and light the engines in use */
   function show() {
-    const name = engineOrder(),
-      d = ORDERS.find((o) => o[0] === name)[2],
+    const [name, , d] = current(),
       held = hoveTo();
     if (!turning) lever.style.transform = `rotate(${d}deg)`;
-    mark(name);
+    ORDERS.forEach((o) => lit(o[0], o[0] === name));
+    DRIVES.forEach(([id]) => {
+      const b = $(id),
+        s = el.querySelector(`[data-key="${id}"]`);
+      lit(id, b.getAttribute("aria-pressed") === "true");
+      s.classList.toggle("off", b.disabled);
+      s.firstChild.textContent = b.title;
+    });
     el.classList.toggle("held", held);
     el.title = held ? "Engines are held while we meet the Milk Cow" : "";
-    el.setAttribute("aria-disabled", held);
     el.setAttribute(
       "aria-valuenow",
       ORDERS.findIndex((o) => o[0] === name),
     );
-    el.setAttribute("aria-valuetext", name);
+    el.setAttribute(
+      "aria-valuetext",
+      name + ", on " + ($("bMotors").getAttribute("aria-pressed") === "true" ? "electric motors" : "diesels"),
+    );
     if (name === shown) return;
     const first = !shown;
     shown = name;
@@ -119,22 +144,28 @@ const telegraph = (() => {
     if (first) reply();
     else replying = setTimeout(reply, 1100);
   }
-  function ring(name) {
-    if (!hoveTo()) $("speed-" + name).click();
+  /* what letting go of the handle, or a key, asks for */
+  function ring(key) {
+    if (DRIVES.some((o) => o[0] === key)) {
+      const b = $(key);
+      if (!b.disabled && b.getAttribute("aria-pressed") !== "true") {
+        bell(2);
+        b.click();
+      }
+    } else if (!hoveTo()) $("speed-" + key).click();
     show();
   }
   function swing(a) {
-    last = clamp(a, -130, 130);
-    lever.style.transform = `rotate(${last}deg)`;
-    const name = nearest(last)[0];
-    if (name !== under) bell(1);
-    under = name;
-    mark(name);
+    last = a;
+    lever.style.transform = `rotate(${a}deg)`;
+    const key = nearest(a)[0];
+    if (key !== under) bell(1);
+    under = key;
+    ALL.forEach((o) => lit(o[0], o[0] === key));
   }
   el.onpointerdown = (e) => {
     e.preventDefault();
     el.focus();
-    if (hoveTo()) return;
     el.setPointerCapture(e.pointerId);
     turning = true;
     el.classList.add("turning");
@@ -147,24 +178,32 @@ const telegraph = (() => {
     /* in the gap at the foot the handle stays put; elsewhere it goes where it is pulled */
     if (Math.abs(a) <= 140) swing(a);
   };
-  /* the order is given once the handle is let go, not at every one it passes */
+  /* the order is given once the handle is let go, not at every one it passes. A drive order rung, the handle
+     goes back to the speed that stands */
   el.onpointerup = el.onpointercancel = (e) => {
     if (!turning) return;
     turning = false;
     el.classList.remove("turning");
-    if (e.type === "pointerup") ring(nearest(last)[0]);
+    if (e.type === "pointerup" && Math.abs(last) <= 140) ring(nearest(last)[0]);
     else show();
   };
   el.onkeydown = (e) => {
-    const i = ORDERS.findIndex((o) => o[0] === engineOrder()),
-      to = { ArrowUp: i + 1, ArrowRight: i + 1, ArrowDown: i - 1, ArrowLeft: i - 1, Home: 0, End: 3 }[e.key];
-    if (to === undefined) return;
+    const i = ORDERS.indexOf(current()),
+      to = { ArrowUp: i + 1, ArrowRight: i + 1, ArrowDown: i - 1, ArrowLeft: i - 1, Home: 0, End: 3 }[e.key],
+      drive = { d: "bDiesel", e: "bMotors" }[e.key.toLowerCase()];
+    if (to === undefined && !drive) return;
     e.preventDefault();
     e.stopPropagation();
-    ring(ORDERS[clamp(to, 0, 3)][0]);
+    ring(drive || ORDERS[clamp(to, 0, 3)][0]);
   };
   show();
-  return { show };
+  return {
+    show,
+    /* the speed she is making, written at the head of the dial */
+    speed(text) {
+      if (knots.textContent !== text) knots.textContent = text;
+    },
+  };
 })();
 
 floatPanel({

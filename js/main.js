@@ -327,6 +327,7 @@ function frame(now) {
     heading = (course + yaw() + 360) % 360;
     $("rHead").textContent = Math.round(heading) + "\u00b0";
     $("rSpeed").textContent = speed.toFixed(1) + " kn";
+    telegraph.speed($("rSpeed").textContent);
     $("rSea").textContent = seaWord(wx.sea);
     if (document.activeElement !== $("hour")) $("hour").value = state.hour;
     if (document.activeElement !== $("date")) $("date").value = state.date;
