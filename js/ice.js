@@ -21,7 +21,8 @@ const iceField = (function () {
     LEAD = 30 /* metres of open water each side of us */,
     SPAN = 560,
     snow = mat(0xb9c9d1, { rough: 0.9, wear: 0, metal: 0 }),
-    glacier = mat(0xcfe2e8, { rough: 0.6, wear: 0, metal: 0 });
+    glacier = mat(0xd3e0e4, { rough: 0.6, wear: 0, metal: 0 }),
+    blue = mat(0x9ec4cf, { rough: 0.45, wear: 0, metal: 0 }); /* old dense ice, washed at the waterline */
 
   /* a floe: a ragged slab, mostly under water */
   function slab(sides) {
@@ -70,34 +71,135 @@ const iceField = (function () {
     return { mesh, floes };
   });
 
-  /* a berg: a lumpy block with a broken top, and far more of it below than above */
-  function block(seed) {
-    const g = new THREE.IcosahedronGeometry(1, 3),
-      p = g.attributes.position,
-      v = V3(0, 0, 0);
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const lump =
-        1 +
-        0.28 * Math.sin(v.x * 3.1 + seed) * Math.sin(v.z * 2.7 + seed * 2) +
-        0.17 * Math.sin(v.y * 6.3 + v.x * 4.9 + seed * 3) +
-        0.09 * Math.sin(v.z * 11 + v.y * 9 + seed);
-      v.multiplyScalar(lump);
-      /* flat-topped above the water, deep and rounded below */
-      v.y = v.y > 0 ? Math.min(v.y, 0.55 + 0.18 * Math.sin(v.x * 5 + seed)) : v.y * 2.6;
-      p.setXYZ(i, v.x, v.y, v.z);
+  /* a berg, one unit in radius and about one high: fluted and broken cliffs, a wave-cut notch at the
+     waterline, a top that is flat, peaked or sloping by kind, and far more of it below than above. `metre` is
+     one metre of height in its own units, so the notch is the same size on every berg. */
+  function block(kind, metre) {
+    const N = 128,
+      ph = Array.from({ length: 12 }, () => rand(0, TAU)),
+      lean = rand(0, TAU);
+    /* the outline seen from above: bays and headlands, then gullies down the faces and finer breaks in them */
+    const outline = (a) =>
+      1 + 0.14 * Math.sin(2 * a + ph[0]) + 0.09 * Math.sin(3 * a + ph[1]) + 0.05 * Math.sin(7 * a + ph[2]);
+    const flute = (a) => 0.05 * Math.pow(Math.abs(Math.sin(8.5 * a + ph[3] + Math.sin(3 * a))), 0.4) - 0.04;
+    const broken = (a, v) =>
+      0.014 * Math.sin(13 * a + ph[6] + v * 9) +
+      0.01 * Math.sin(23 * a + ph[7] - v * 17) +
+      0.007 * Math.sin(37 * a + ph[8] + v * 31);
+    const peaks = Array.from({ length: kind === "peaked" ? 3 : 0 }, (_, i) => ({
+      x: Math.cos(lean + i * 2.2) * rand(0.15, 0.5),
+      z: Math.sin(lean + i * 2.2) * rand(0.15, 0.5),
+      h: i ? rand(0.45, 0.8) : 1.15,
+      w: rand(0.22, 0.38),
+    }));
+    const top = (x, z) => {
+      const rough =
+        0.03 * Math.sin(x * 9 + ph[4]) * Math.sin(z * 8 + ph[5]) +
+        0.016 * Math.sin(x * 21 + z * 17 + ph[9]) +
+        0.01 * Math.sin(x * 33 - z * 41 + ph[10]);
+      const along = x * Math.cos(lean) + z * Math.sin(lean);
+      if (kind === "tabular") return 0.86 + 0.07 * along + rough;
+      if (kind === "sloped") return 0.55 + 0.42 * along + 0.1 * Math.sin(x * 4 + ph[4]) + rough * 1.5;
+      return (
+        0.24 +
+        peaks.reduce(
+          (h, k) =>
+            Math.max(h, k.h * Math.pow(Math.max(0, 1 - Math.hypot(x - k.x, z - k.z) / (k.w * 2.2)), 1.3)),
+          0,
+        ) +
+        rough * 2.5
+      );
+    };
+    const ring = (f, y, cut, v = 0) =>
+      Array.from({ length: N }, (_, i) => {
+        const a = (i / N) * TAU,
+          r = outline(a) * f * (1 + cut * (flute(a) + broken(a, v)) + rand(-0.0015, 0.0015));
+        const x = Math.cos(a) * r,
+          z = Math.sin(a) * r;
+        return V3(x, typeof y === "function" ? y(x, z) : y, z);
+      });
+    const foot = 2.4 * metre;
+    const cliff = (k) => (x, z) => foot + (top(x, z) - foot) * k + 0.012 * Math.sin(x * 27 + z * 23 + k * 40);
+    const rings = [
+      ring(0, -2.2, 0),
+      ring(0.55, -1.9, 0),
+      ring(1.08, -1.1, 1),
+      ring(1.14, -0.35, 1),
+      ring(1, -1.2 * metre, 1),
+      ring(0.95, 0.7 * metre, 1),
+      ring(0.985, foot, 1.2),
+      ...[0.14, 0.28, 0.42, 0.56, 0.7, 0.84, 0.94].map((k) => ring(0.985 - k * 0.07, cliff(k), 1.5, k)),
+      ring(0.9, cliff(1), 1, 1),
+      ...[0.84, 0.74, 0.62, 0.5, 0.37, 0.24, 0.11, 0].map((f) => ring(f, top, 0)),
+    ];
+    const p = [],
+      g = new THREE.BufferGeometry();
+    /* bands, from the keel up: which ice each is made of */
+    for (let n = 0; n < rings.length - 1; n++) {
+      const start = p.length;
+      for (let i = 0; i < N; i++) {
+        const a = rings[n][i],
+          b = rings[n][(i + 1) % N],
+          c = rings[n + 1][i],
+          d = rings[n + 1][(i + 1) % N];
+        p.push(a, c, b, b, c, d);
+      }
+      g.addGroup(start, p.length - start, n < 6 ? 2 : n < 14 ? 1 : 0);
     }
+    g.setFromPoints(p);
     g.computeVertexNormals();
+    soften(g, p);
     return g;
   }
-  const bergs = Array.from({ length: 9 }, (_, i) => {
-    const mesh = new THREE.Mesh(block(i * 2.4 + 1), glacier),
-      r = rand(18, 55);
+  /* part way from hard facets to a smooth skin, so the faces read as broken ice and not as a chequer board */
+  function soften(g, points) {
+    const n = g.attributes.normal,
+      sum = new Map(),
+      v = V3(0, 0, 0),
+      own = V3(0, 0, 0);
+    points.forEach((p, i) => {
+      if (!sum.has(p)) sum.set(p, V3(0, 0, 0));
+      sum.get(p).add(v.fromBufferAttribute(n, i));
+    });
+    points.forEach((p, i) => {
+      own.fromBufferAttribute(n, i).multiplyScalar(0.35);
+      v.copy(sum.get(p)).normalize().multiplyScalar(0.65).add(own).normalize();
+      n.setXYZ(i, v.x, v.y, v.z);
+    });
+  }
+  const KINDS = ["tabular", "peaked", "sloped"],
+    FAR = 1500; /* beyond this nothing is drawn, so things come and go unseen */
+  /* which style, how big and where are all drawn afresh on every load */
+  function berg(r, tall) {
+    const kind = KINDS[Math.floor(Math.random() * KINDS.length)],
+      h = r * tall * (kind === "peaked" ? 1.25 : 1),
+      mesh = new THREE.Mesh(block(kind, 1 / h), [snow, glacier, blue]);
     mesh.visible = false;
-    mesh.userData.size = V3(r * rand(0.9, 1.6), r * rand(0.6, 1), r);
-    mesh.position.set(-1300 + ((i + Math.random() * 0.6) / 9) * 2600, 0, (i % 2 ? 1 : -1) * rand(190, 620));
+    mesh.userData.size = V3(r * rand(1, 1.5), h, r * rand(0.75, 1));
+    mesh.userData.sink = h * 1.4; /* enough to hide the highest peak */
+    mesh.userData.reach = Math.max(mesh.userData.size.x, mesh.userData.size.z) * 1.3;
     mesh.rotation.y = rand(0, TAU);
     scene.add(mesh);
+    return mesh;
+  }
+  /* from small lumps to a couple of great ones; the bigger, the farther off. Three lesser ones are kept back
+     to lie ahead. */
+  const slots = Array.from({ length: 14 }, (_, i) => i).sort(() => Math.random() - 0.5);
+  /* neighbours along the way lie on opposite sides, so neither beam is left bare */
+  const flip = Math.random() < 0.5 ? -1 : 1;
+  const bergs = slots.map((slot, i) => {
+    const r = i < 2 ? rand(90, 125) : 9 + Math.pow(Math.random(), 1.6) * 90,
+      mesh = berg(r, rand(0.24, 0.48));
+    mesh.position.set(
+      -1300 + slot * 200 + rand(-90, 90),
+      0,
+      (slot % 2 ? 1 : -1) * flip * (Math.max(190, r * 4.5) + rand(0, 330)),
+    );
+    return mesh;
+  });
+  const hazards = [0, 1, 2].map(() => {
+    const mesh = berg(rand(14, 42), rand(0.4, 0.65));
+    mesh.userData.parked = true;
     return mesh;
   });
 
@@ -125,16 +227,12 @@ const iceField = (function () {
     }
     mesh.frustumCulled = false;
     mesh.visible = false;
-    mesh.userData.size = V3(1, 1, 1);
-    mesh.position.set(side * 700, 0, side * 330);
+    mesh.userData = { size: V3(1, 1, 1), sink: 8, reach: FIELD + 15, parked: true };
+    mesh.position.set(side * FAR, 0, 0);
     scene.add(mesh);
     return mesh;
   });
-  const big = [...bergs, ...fields];
-  big.forEach((o) => {
-    o.userData.reach = fields.includes(o) ? FIELD + 15 : Math.max(o.userData.size.x, o.userData.size.z) * 1.4;
-    o.userData.rise = 1;
-  });
+  const big = [...bergs, ...hazards, ...fields];
 
   const M4 = new THREE.Matrix4(),
     Q = new THREE.Quaternion(),
@@ -182,14 +280,14 @@ const iceField = (function () {
     if (flow > -0.5) return;
     due -= dt;
     if (due < 0 && !round) {
-      const spare = big.filter((o) => o.visible && o.position.length() > 600);
+      const spare = big.filter((o) => o.userData.parked);
       /* thick ice only matters near the surface, and takes its turn when there is any */
-      const thick = spare.filter((o) => fields.includes(o) && sub.d < 11),
+      const thick = spare.filter((o) => fields.includes(o) && sub.d < 11 && thickened > 0.9),
         pool = thick.length && Math.random() < 0.5 ? thick : spare.filter((o) => !fields.includes(o));
       if (pool.length) {
         const o = pool[Math.floor(Math.random() * pool.length)];
-        o.position.set(750, 0, rand(-40, 40));
-        o.userData.rise = 0;
+        o.position.set(1350, 0, rand(-40, 40)); /* below the horizon, to rise into sight as we close */
+        o.userData.parked = false;
         due = rand(200, 420);
       }
     }
@@ -233,12 +331,20 @@ const iceField = (function () {
         at = o.position;
       swing(at, cos, sin);
       o.rotation.y += turned;
-      at.x += flow * dt;
-      if (Math.abs(at.x) > 1300) at.x -= Math.sign(at.x) * 2600;
-      if (Math.abs(at.z) > 700) at.z -= Math.sign(at.z) * 1400;
-      o.userData.rise = Math.min(1, o.userData.rise + dt / 20);
-      o.visible = amount > 0.02;
-      o.scale.copy(o.userData.size).multiplyScalar(amount * o.userData.rise);
+      if (!o.userData.parked) {
+        at.x += flow * dt;
+        if (hazards.includes(o) || fields.includes(o)) {
+          o.userData.parked = at.x < -FAR || at.x > FAR || Math.abs(at.z) > FAR;
+        } else {
+          if (Math.abs(at.x) > FAR) at.x -= Math.sign(at.x) * FAR * 2;
+          if (Math.abs(at.z) > FAR) at.z -= Math.sign(at.z) * FAR * 2;
+        }
+      }
+      /* far off it stands hull down, and lifts over the horizon as we close; it is never shrunk */
+      const down = smooth(950, 1450, Math.hypot(at.x, at.z));
+      at.y = -(down + 1 - amount) * o.userData.sink;
+      o.visible = !o.userData.parked && amount > 0.02 && down < 1;
+      o.scale.copy(o.userData.size);
     });
     steer(dt, flow);
     /* nothing may sit where the Pelican is */
@@ -275,5 +381,5 @@ const iceField = (function () {
       if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
     });
   }
-  return { step, sheets, bergs, fields };
+  return { step, sheets, bergs, hazards, fields };
 })();
