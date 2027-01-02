@@ -530,28 +530,6 @@ button[aria-disabled="true"] {
   width: 100%;
   height: 100%;
 }
-#depth .case {
-  fill: url(#dialSteel);
-  stroke: #050606;
-  stroke-width: 1;
-}
-#depth .screw {
-  fill: #6d716c;
-  stroke: #050606;
-  stroke-width: 0.6;
-}
-#depth .slot {
-  stroke: #17191a;
-  stroke-width: 0.8;
-}
-#depth .bezel {
-  fill: #050606;
-  stroke: #8a8f88;
-  stroke-width: 1.1;
-}
-#depth .face {
-  fill: url(#dialIvory);
-}
 #depth .tick {
   stroke: #2b261c;
   stroke-width: 0.45;
@@ -599,13 +577,11 @@ button[aria-disabled="true"] {
   transform-origin: 60px 60px;
 }
 #depth .mark {
-  fill: #d8ad52;
   stroke: #1b1408;
   stroke-width: 0.9;
 }
 #depth .needle {
   fill: #14110c;
-  filter: drop-shadow(0.8px 1.2px 0.8px rgba(0, 0, 0, 0.35));
   transition: transform 0.15s linear;
 }
 #depth .ghost {
@@ -615,19 +591,6 @@ button[aria-disabled="true"] {
 }
 #depth .ghost.on {
   opacity: 0.55;
-}
-#depth .hub {
-  fill: #b8934a;
-  stroke: #2a1f0a;
-  stroke-width: 0.8;
-}
-#depth .pin {
-  fill: #2a1f0a;
-}
-#depth .glass {
-  fill: #fff;
-  opacity: 0.09;
-  pointer-events: none;
 }
 #depth.idle .mark {
   opacity: 0.55;
@@ -685,6 +648,20 @@ button[aria-disabled="true"] {
 #snapGrid[hidden] {
   display: none;
 }
+/* both instruments stand proud of their boxes, and their pointers of their faces */
+#depth,
+#tele {
+  /* the first two are the side of the case, the others its shadow */
+  box-shadow:
+    0 3px 0 #262a28,
+    0 5px 0 #080909,
+    0 11px 18px rgba(0, 0, 0, 0.65),
+    0 4px 8px rgba(0, 0, 0, 0.5);
+}
+#depth .lift,
+#tele .lift {
+  filter: drop-shadow(1.4px 2.4px 1.1px rgba(0, 0, 0, 0.45));
+}
 /* the engine order telegraph */
 #tele {
   width: 100%;
@@ -709,28 +686,6 @@ button[aria-disabled="true"] {
   width: 100%;
   height: 100%;
   overflow: visible;
-}
-#tele .case {
-  fill: url(#teleSteel);
-  stroke: #050606;
-  stroke-width: 1;
-}
-#tele .screw {
-  fill: #6d716c;
-  stroke: #050606;
-  stroke-width: 0.6;
-}
-#tele .slot {
-  stroke: #17191a;
-  stroke-width: 0.8;
-}
-#tele .bezel {
-  fill: #050606;
-  stroke: #8a8f88;
-  stroke-width: 1.1;
-}
-#tele .face {
-  fill: url(#teleIvory);
 }
 #tele .tick {
   stroke: #2b261c;
@@ -805,25 +760,10 @@ button[aria-disabled="true"] {
 }
 #tele .lever {
   fill: #14110c;
-  filter: drop-shadow(0.8px 1.2px 0.8px rgba(0, 0, 0, 0.35));
 }
 #tele .index {
-  fill: #d8ad52;
   stroke: #1b1408;
   stroke-width: 0.9;
-}
-#tele .hub {
-  fill: #b8934a;
-  stroke: #2a1f0a;
-  stroke-width: 0.8;
-}
-#tele .pin {
-  fill: #2a1f0a;
-}
-#tele .glass {
-  fill: #fff;
-  opacity: 0.09;
-  pointer-events: none;
 }
 #tele.held .index {
   fill: #8f8a78;

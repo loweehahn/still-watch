@@ -1,4 +1,133 @@
 /* The ordered depth dial: turn the brass marker to order a depth; the needle shows where the keel is now. */
+/* The solid parts both instruments are built from, lit from the upper left: a thick case, domed screws, a
+   raised bezel round a sunken face, a domed hub and curved glass. Each dial names its own gradients, as one
+   that is hidden cannot lend them to the other. */
+function gaugeArt(id) {
+  const stops = (list) =>
+    list.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join("");
+  /* across from the upper left to the lower right */
+  const slope = (name, list) =>
+    `<linearGradient id="${id}${name}" x1="0.15" y1="0.1" x2="0.85" y2="0.9">${stops(list)}</linearGradient>`;
+  const dome = (name, list, cx = 0.5, cy = 0.5, r = 0.5) =>
+    `<radialGradient id="${id}${name}" cx="${cx}" cy="${cy}" r="${r}">${stops(list)}</radialGradient>`;
+  const url = (name) => `url(#${id}${name})`;
+  const disc = (r, fill, more = "") => `<circle cx="60" cy="60" r="${r}" fill="${url(fill)}" ${more}/>`;
+  let screws = "";
+  for (let i = 0; i < 8; i++) {
+    const a = ((i + 0.5) * Math.PI) / 4,
+      x = 60 + 55.2 * Math.cos(a),
+      y = 60 + 55.2 * Math.sin(a),
+      at = (dx, dy) => `cx="${(x + dx).toFixed(2)}" cy="${(y + dy).toFixed(2)}"`;
+    screws +=
+      `<circle ${at(0.5, 0.8)} r="2.7" fill="#000" opacity="0.6"/>` +
+      `<circle ${at(0, 0)} r="2.4" fill="${url("Screw")}"/>` +
+      `<path d="M${x.toFixed(2)} ${y.toFixed(2)}m-1.8 0h3.6" stroke="#1a1c1b" stroke-width="0.8" ` +
+      `transform="rotate(${(i * 67) % 180} ${x.toFixed(2)} ${y.toFixed(2)})"/>`;
+  }
+  const body =
+    `<defs>` +
+    slope("Rim", [
+      [0, "#aab0ab"],
+      [0.3, "#4d524f"],
+      [0.7, "#1a1c1b"],
+      [1, "#050606"],
+    ]) +
+    slope("Flange", [
+      [0, "#434846"],
+      [1, "#17191a"],
+    ]) +
+    slope("Bezel", [
+      [0, "#f4f6f1"],
+      [0.35, "#99a098"],
+      [0.65, "#3d413d"],
+      [1, "#131413"],
+    ]) +
+    slope("Chamfer", [
+      [0, "#020303"],
+      [0.55, "#2e312f"],
+      [1, "#c3c8c1"],
+    ]) +
+    dome(
+      "Ivory",
+      [
+        [0, "#ece3c5"],
+        [0.7, "#d9cda8"],
+        [1, "#b3a37d"],
+      ],
+      0.42,
+      0.38,
+      0.66,
+    ) +
+    /* centred low and to the right, so the bezel's shadow lies deepest along the upper left */
+    dome(
+      "Shade",
+      [
+        [0.72, "#000", 0],
+        [0.9, "#1a1204", 0.2],
+        [1, "#0c0801", 0.72],
+      ],
+      0.54,
+      0.57,
+      0.56,
+    ) +
+    dome(
+      "Screw",
+      [
+        [0, "#eef0ea"],
+        [0.45, "#8b908a"],
+        [1, "#2b2e2b"],
+      ],
+      0.35,
+      0.3,
+      0.75,
+    ) +
+    dome(
+      "Brass",
+      [
+        [0, "#fff0bf"],
+        [0.4, "#d8ad52"],
+        [0.85, "#86621f"],
+        [1, "#4e370d"],
+      ],
+      0.4,
+      0.34,
+      0.7,
+    ) +
+    /* even all round, for the knob that turns with its pointer */
+    dome("Knob", [
+      [0, "#fbe6a6"],
+      [0.45, "#d8ad52"],
+      [0.8, "#9a7229"],
+      [1, "#4a340c"],
+    ]) +
+    `<linearGradient id="${id}Glare" x1="0" y1="0" x2="0" y2="1">${stops([
+      [0, "#fff", 0.42],
+      [1, "#fff", 0.02],
+    ])}</linearGradient>` +
+    `</defs>` +
+    disc(59, "Rim", `stroke="#030404" stroke-width="1"`) +
+    disc(57.3, "Flange") +
+    screws +
+    `<circle cx="60.4" cy="60.9" r="52.6" fill="#000" opacity="0.55"/>` +
+    disc(52.4, "Bezel") +
+    disc(50.9, "Chamfer") +
+    disc(49.4, "Ivory");
+  return {
+    body,
+    /* over the face and its lettering, under the pointers */
+    shade: disc(49.4, "Shade", `pointer-events="none"`),
+    hub:
+      `<circle cx="60.9" cy="61.5" r="5.4" fill="#000" opacity="0.4"/>` +
+      `<circle cx="60" cy="60" r="5" fill="${url("Brass")}" stroke="#3a2a0b" stroke-width="0.6"/>` +
+      `<circle cx="60" cy="60" r="1.7" fill="${url("Screw")}" stroke="#2a1f0a" stroke-width="0.4"/>`,
+    glass:
+      `<g pointer-events="none">` +
+      `<path d="M16.5 46A45.5 45.5 0 0 1 103.5 46Q60 25 16.5 46Z" fill="${url("Glare")}" opacity="0.5"/>` +
+      `<path d="M31 99.5A48 48 0 0 0 89 99.5" fill="none" stroke="#fff" stroke-width="1.3" ` +
+      `stroke-linecap="round" opacity="0.22"/></g>`,
+    url,
+  };
+}
 const depthGauge = (() => {
   const MIN = 20,
     TOP = 140,
@@ -24,48 +153,29 @@ const depthGauge = (() => {
     const [x, y] = at(m, 33.5);
     face += `<text class="num" x="${x}" y="${y}">${m}</text>`;
   }
-  let screws = "";
-  for (let i = 0; i < 8; i++) {
-    const a = ((i + 0.5) * Math.PI) / 4,
-      x = (60 + 54.6 * Math.cos(a)).toFixed(2),
-      y = (60 + 54.6 * Math.sin(a)).toFixed(2);
-    screws +=
-      `<circle class="screw" cx="${x}" cy="${y}" r="2.4"/>` +
-      `<path class="slot" d="M${x} ${y}m-1.7 0h3.4" transform="rotate(${(i * 67) % 180} ${x} ${y})"/>`;
-  }
-  const stops = (list) => list.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("");
+  const art = gaugeArt("dial");
   const [ax, ay] = at(DESIGN, 48.6),
     [bx, by] = at(TOP, 48.6),
     pointer =
       `<path d="M59.75 13H60.25L61.9 45L60.8 55L61 72H59L59.2 55L58.1 45Z"/>` +
       `<path d="M60 68a5 5 0 1 0 .01 0ZM60 71.4a2.2 2.2 0 1 1-.01 0Z" fill-rule="evenodd"/>`;
   el.innerHTML =
-    `<svg viewBox="0 0 120 120" aria-hidden="true"><defs>` +
-    `<linearGradient id="dialSteel" x1="0" y1="0" x2="0.6" y2="1">${stops([
-      [0, "#4a4f4d"],
-      [0.5, "#1c1f1f"],
-      [1, "#0b0c0c"],
-    ])}</linearGradient>` +
-    `<radialGradient id="dialIvory" cx="0.5" cy="0.44" r="0.58">${stops([
-      [0, "#e6dcbd"],
-      [0.75, "#d6caa6"],
-      [1, "#ac9d77"],
-    ])}</radialGradient>` +
-    `</defs>` +
-    `<circle class="case" cx="60" cy="60" r="59"/>` +
-    screws +
-    `<circle class="bezel" cx="60" cy="60" r="50.6"/><circle class="face" cx="60" cy="60" r="49.6"/>` +
+    `<svg viewBox="0 0 120 120" aria-hidden="true">` +
+    art.body +
     face +
     `<path class="limit" d="M${ax} ${ay}A48.6 48.6 0 0 1 ${bx} ${by}"/>` +
     line(DESIGN, 40.5, 49.6, "danger") +
     `<text class="cap" x="60" y="44">TIEFENMESSER</text>` +
     `<text class="unit" x="60" y="77">Meter Wassersäule</text>` +
     `<text class="maker" x="60" y="93">PETREL</text>` +
-    `<g class="mark"><path d="M60 14L54.6 2.6H65.4Z"/></g>` +
+    art.shade +
+    `<g class="mark"><path d="M60 14L54.6 2.6H65.4Z" fill="${art.url("Brass")}"/></g>` +
     `<g class="ghost">${pointer}</g>` +
-    `<g class="needle">${pointer}</g>` +
-    `<circle class="hub" cx="60" cy="60" r="4.2"/><circle class="pin" cx="60" cy="60" r="1.3"/>` +
-    `<path class="glass" d="M18 40A46 46 0 0 1 102 40Q60 24 18 40Z"/></svg>`;
+    /* the shadow is cast by the group outside, so that it falls the same way wherever the pointer lies */
+    `<g class="lift"><g class="needle">${pointer}</g></g>` +
+    art.hub +
+    art.glass +
+    `</svg>`;
   const mark = el.querySelector(".mark"),
     needle = el.querySelector(".needle"),
     ghost = el.querySelector(".ghost");

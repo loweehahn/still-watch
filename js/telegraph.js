@@ -1,4 +1,4 @@
-/* The engine order telegraph: swing the pointer by its brass index to ring down an order. Ahead orders lie on one side of
+/* The engine order telegraph: swing the pointer by its brass knob to ring down an order. Ahead orders lie on one side of
    the face and the choice of diesels or motors on the other; the speed she is making shows at the foot. The
    engine room answers with the small red pointer a moment later. Orders go through the hidden buttons in
    #speeds and #drive, so that the rules for holding, refusing and restoring the engines live in one place. */
@@ -28,8 +28,7 @@ const telegraph = (() => {
         at(d - span / 2, 13),
       ];
       return `M${a}A47.6 47.6 0 0 1 ${b}L${c}A13 13 0 0 0 ${e}Z`;
-    },
-    stops = (list) => list.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("");
+    };
   /* Laid out after the telegraphs of the boats, lettered round the spokes, and cased, faced and pointed like
      the depth dial beside it. Our own drawing. */
   let face = "",
@@ -49,51 +48,33 @@ const telegraph = (() => {
     face += `<path class="sector" data-key="${id}" d="${sector(d, span)}"><title></title></path>`;
     label(id, d, 31, name.toUpperCase(), german);
   });
-  let screws = "";
-  for (let i = 0; i < 8; i++) {
-    const a = ((i + 0.5) * Math.PI) / 4,
-      x = (60 + 54.6 * Math.cos(a)).toFixed(2),
-      y = (60 + 54.6 * Math.sin(a)).toFixed(2);
-    screws +=
-      `<circle class="screw" cx="${x}" cy="${y}" r="2.4"/>` +
-      `<path class="slot" d="M${x} ${y}m-1.7 0h3.4" transform="rotate(${(i * 67) % 180} ${x} ${y})"/>`;
-  }
+  const art = gaugeArt("tele");
   /* fine graduations round the edge of the face, as on the depth dial */
   let ticks = "";
   for (let d = -145; d <= 145; d += 5) {
     const [x1, y1] = at(d, 47.6),
-      [x2, y2] = at(d, 49.6);
+      [x2, y2] = at(d, 49.4);
     ticks += `<line class="tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
   }
   el.innerHTML =
-    `<svg viewBox="0 0 120 120" aria-hidden="true"><defs>` +
-    `<linearGradient id="teleSteel" x1="0" y1="0" x2="0.6" y2="1">${stops([
-      [0, "#4a4f4d"],
-      [0.5, "#1c1f1f"],
-      [1, "#0b0c0c"],
-    ])}</linearGradient>` +
-    `<radialGradient id="teleIvory" cx="0.5" cy="0.44" r="0.58">${stops([
-      [0, "#e6dcbd"],
-      [0.75, "#d6caa6"],
-      [1, "#ac9d77"],
-    ])}</radialGradient>` +
-    `</defs>` +
-    `<circle class="case" cx="60" cy="60" r="59"/>` +
-    screws +
-    `<circle class="bezel" cx="60" cy="60" r="50.6"/><circle class="face" cx="60" cy="60" r="49.6"/>` +
+    `<svg viewBox="0 0 120 120" aria-hidden="true">` +
+    art.body +
     face +
     ticks +
     `<text class="knots" x="60" y="87"></text>` +
     `<text class="unit" x="60" y="94.5">SPEED</text>` +
     `<text class="plate" x="60" y="101.5">MASCHINENTELEGRAF</text>` +
-    /* the depth dial's long black pointer, ending in the brass index it is cranked by */
-    `<g class="lever"><path d="M59.75 13H60.25L61.9 45L60.8 55L61 72H59L59.2 55L58.1 45Z"/>` +
+    art.shade +
+    /* the depth dial's long black pointer, ending in the brass knob it is cranked by */
+    `<g class="lift"><g class="lever"><path d="M59.75 13H60.25L61.9 45L60.8 55L61 72H59L59.2 55L58.1 45Z"/>` +
     `<path d="M60 68a5 5 0 1 0 .01 0ZM60 71.4a2.2 2.2 0 1 1-.01 0Z" fill-rule="evenodd"/>` +
-    `<path class="index" d="M60 15L54.6 2.6H65.4Z"/></g>` +
+    `<circle class="index" cx="60" cy="8" r="6.6" fill="${art.url("Knob")}"/>` +
+    `<circle cx="60" cy="8" r="2" fill="#3b2a09"/></g></g>` +
     words /* over the pointer, so that the order it lies across can still be read */ +
-    `<g class="answer"><path d="M60 41L61.9 55H58.1Z"/></g>` +
-    `<circle class="hub" cx="60" cy="60" r="4.2"/><circle class="pin" cx="60" cy="60" r="1.3"/>` +
-    `<path class="glass" d="M18 40A46 46 0 0 1 102 40Q60 24 18 40Z"/></svg>`;
+    `<g class="lift"><g class="answer"><path d="M60 41L61.9 55H58.1Z"/></g></g>` +
+    art.hub +
+    art.glass +
+    `</svg>`;
   const lever = el.querySelector(".lever"),
     answer = el.querySelector(".answer"),
     knots = el.querySelector(".knots");
