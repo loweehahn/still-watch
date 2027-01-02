@@ -155,7 +155,7 @@ const depthGauge = (() => {
 
 /* Instruments that float over the sea: drag one by its rim or title to put it anywhere, or hide it. The
    place and whether it is hidden are kept under their own key, outside the save. */
-function floatPanel({ box, button, close, face, key, what, home }) {
+function floatPanel({ box, button, close, face, key, what, home, scale = 1 }) {
   const supply = document.querySelector("#readout .supply");
   let at = {};
   try {
@@ -170,7 +170,9 @@ function floatPanel({ box, button, close, face, key, what, home }) {
   function place() {
     /* as wide as the Milk Cow's box, but no more than a phone or a low window can spare */
     const wide = supply.offsetWidth;
-    if (wide) box.style.width = Math.min(wide, innerWidth * 0.45, innerHeight * 0.5) + "px";
+    if (wide)
+      box.style.width =
+        Math.min(wide * scale, innerWidth * (scale > 1 ? 0.48 : 0.45), innerHeight * 0.5) + "px";
     const under = $("readout").getBoundingClientRect().bottom,
       x = Number.isFinite(at.x) ? at.x : home(box),
       y = Number.isFinite(at.y) ? at.y : under + 12;

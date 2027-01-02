@@ -757,13 +757,8 @@ button[aria-disabled="true"] {
 #tele text.stop {
   fill: #a62a1c;
 }
-#tele .attention {
-  fill: #a62a1c;
-  font-size: 9.5px;
-  font-weight: 700;
-}
 #tele .knots {
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }

@@ -5,14 +5,14 @@
 const telegraph = (() => {
   /* name, German lettering, centre of its sector in degrees from the top, and how wide that is */
   const ORDERS = [
-      ["Stop", "Stopp", -119.25, 25.5],
-      ["Slow", "Langsame Fahrt", -93.75, 25.5],
-      ["Half", "Halbe Fahrt", -68.25, 25.5],
-      ["Full", "Große Fahrt", -42.75, 25.5],
+      ["Stop", "Stopp", -118.5, 27],
+      ["Slow", "Langsame Fahrt", -91.5, 27],
+      ["Half", "Halbe Fahrt", -64.5, 27],
+      ["Full", "Große Fahrt", -37.5, 27],
     ],
     DRIVES = [
-      ["bDiesel", "Dieselmotoren", 55.5, 51, "Diesel"],
-      ["bMotors", "E-Maschinen", 106.5, 51, "Electric"],
+      ["bDiesel", "Dieselmotoren", 51, 54, "Diesel"],
+      ["bMotors", "E-Maschinen", 105, 54, "Electric"],
     ],
     ALL = [...ORDERS, ...DRIVES],
     el = $("tele"),
@@ -75,9 +75,8 @@ const telegraph = (() => {
     screws +
     `<circle class="bezel" cx="60" cy="60" r="50"/><circle class="face" cx="60" cy="60" r="48.6"/>` +
     face +
-    `<text class="attention" x="60" y="22">Achtung!</text>` +
-    `<text class="knots" x="60" y="33"></text>` +
-    `<text class="unit" x="60" y="41">SPEED</text>` +
+    `<text class="knots" x="60" y="27"></text>` +
+    `<text class="unit" x="60" y="35.5">SPEED</text>` +
     `<text class="maker" x="60" y="90">PETREL</text>` +
     `<text class="plate" x="60" y="99">MASCHINENTELEGRAF</text>` +
     `<g class="lever"><path class="arm" d="M58.6 5H61.4L65 60H55Z"/>` +
@@ -213,5 +212,7 @@ floatPanel({
   face: "#tele",
   key: "still-watch-telegraph",
   what: "the engine telegraph",
-  home: (box) => innerWidth - box.offsetWidth - 16,
+  /* its lettering needs more room than the depth dial's figures */
+  scale: 1.4,
+  home: (box) => innerWidth - box.offsetWidth - (innerWidth > 620 ? 16 : 4),
 });
