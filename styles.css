@@ -687,10 +687,6 @@ button[aria-disabled="true"] {
   height: 100%;
   overflow: visible;
 }
-#tele .tick {
-  stroke: #2b261c;
-  stroke-width: 0.45;
-}
 #tele .sector {
   fill: transparent;
   stroke: #2b261c;

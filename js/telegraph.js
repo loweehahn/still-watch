@@ -3,17 +3,17 @@
    engine room answers with the small red pointer a moment later. Orders go through the hidden buttons in
    #speeds and #drive, so that the rules for holding, refusing and restoring the engines live in one place. */
 const telegraph = (() => {
-  /* name, German lettering (a | breaks the line), centre of its sector in degrees from the top, and how wide that
+  /* name, German lettering (shortened as the real dials did, to fit one line), centre of its sector in degrees from the top, and how wide that
      is. The dial shows German only, as the real ones did; the names are for the code and screen readers. */
   const ORDERS = [
       ["Stop", "Stopp", -130.5, 35],
-      ["Slow", "Langsame|Fahrt", -95.5, 35],
-      ["Half", "Halbe|Fahrt", -60.5, 35],
-      ["Full", "Große|Fahrt", -25.5, 35],
+      ["Slow", "Langs. Fahrt", -95.5, 35],
+      ["Half", "Halbe Fahrt", -60.5, 35],
+      ["Full", "Große Fahrt", -25.5, 35],
     ],
     DRIVES = [
-      ["bDiesel", "Diesel-|motoren", 43, 70],
-      ["bMotors", "E-|Maschinen", 113, 70],
+      ["bDiesel", "Dieselmotoren", 43, 70],
+      ["bMotors", "E-Maschinen", 113, 70],
     ],
     ALL = [...ORDERS, ...DRIVES],
     el = $("tele"),
@@ -23,62 +23,48 @@ const telegraph = (() => {
     },
     sector = (d, span) => {
       const [a, b, c, e] = [
-        at(d - span / 2, 47.6),
-        at(d + span / 2, 47.6),
-        at(d + span / 2, 13),
-        at(d - span / 2, 13),
+        at(d - span / 2, 49.4),
+        at(d + span / 2, 49.4),
+        at(d + span / 2, 10),
+        at(d - span / 2, 10),
       ];
-      return `M${a}A47.6 47.6 0 0 1 ${b}L${c}A13 13 0 0 0 ${e}Z`;
+      return `M${a}A49.4 49.4 0 0 1 ${b}L${c}A10 10 0 0 0 ${e}Z`;
     };
   /* Laid out after the telegraphs of the boats, lettered round the spokes, and cased, faced and pointed like
      the depth dial beside it. Our own drawing. */
   let face = "",
     words = "";
-  const label = (key, d, r, german) => {
-    const [x, y] = at(d, r),
-      lines = german.split("|");
+  const label = (key, d, german) => {
+    const [x, y] = at(d, 29.5);
     /* lettering runs along the spoke, the right way up on either side */
     words +=
       `<g transform="translate(${x} ${y}) rotate(${(d < 0 ? d + 90 : d - 90).toFixed(2)})">` +
-      lines
-        .map(
-          (line, i) => `<text class="word ${key}" y="${(i - (lines.length - 1) / 2) * 6.8}">${line}</text>`,
-        )
-        .join("") +
-      `</g>`;
+      `<text class="word ${key}" y="0">${german}</text></g>`;
   };
   ORDERS.forEach(([name, german, d, span]) => {
     face += `<path class="sector" data-key="${name}" d="${sector(d, span)}"/>`;
-    label(name.toLowerCase(), d, 34, german);
+    label(name.toLowerCase(), d, german);
   });
   DRIVES.forEach(([id, german, d, span]) => {
     face += `<path class="sector" data-key="${id}" d="${sector(d, span)}"><title></title></path>`;
-    label(id, d, 31, german);
+    label(id, d, german);
   });
   const art = gaugeArt("tele");
-  /* fine graduations round the edge of the face, as on the depth dial */
-  let ticks = "";
-  for (let d = -145; d <= 145; d += 5) {
-    const [x1, y1] = at(d, 47.6),
-      [x2, y2] = at(d, 49.4);
-    ticks += `<line class="tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-  }
   el.innerHTML =
     `<svg viewBox="0 0 120 120" aria-hidden="true">` +
     art.body +
     face +
-    ticks +
     `<text class="knots" x="60" y="87"></text>` +
     `<text class="unit" x="60" y="94.5">FAHRT</text>` +
     `<text class="plate" x="60" y="101.5">MASCHINENTELEGRAF</text>` +
     art.shade +
-    /* the depth dial's long black pointer, ending in the brass knob it is cranked by */
-    `<g class="lift"><g class="lever"><path d="M59.75 13H60.25L61.9 45L60.8 55L61 72H59L59.2 55L58.1 45Z"/>` +
-    `<path d="M60 68a5 5 0 1 0 .01 0ZM60 71.4a2.2 2.2 0 1 1-.01 0Z" fill-rule="evenodd"/>` +
+    /* a black pointer like the depth dial's, kept short of the lettering, and the brass knob at the rim it is
+       cranked by */
+    `<g class="lift"><g class="lever"><path d="M59.7 45.5H60.3L61.8 53L60.8 56L61 66H59L59.2 56L58.2 53Z"/>` +
     `<circle class="index" cx="60" cy="8" r="6.6" fill="${art.url("Knob")}"/>` +
     `<circle cx="60" cy="8" r="2" fill="#3b2a09"/></g></g>` +
     words /* over the pointer, so that the order it lies across can still be read */ +
-    `<g class="lift"><g class="answer"><path d="M60 41L61.9 55H58.1Z"/></g></g>` +
+    `<g class="lift"><g class="answer"><path d="M60 46.5L62.3 56H57.7Z"/></g></g>` +
     art.hub +
     art.glass +
     `</svg>`;
