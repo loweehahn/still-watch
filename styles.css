@@ -554,7 +554,7 @@ button[aria-disabled="true"] {
 #depth .needle {
   fill: #14110c;
   filter: drop-shadow(0.8px 1.2px 0.8px rgba(0, 0, 0, 0.35));
-  transition: transform 0.4s linear;
+  transition: transform 0.15s linear;
 }
 #depth .ghost {
   fill: #8a5a12;

@@ -95,6 +95,8 @@ function frame(now) {
   boat.rotation.z = ride.p[1] * feel + sub.pitch;
   boat.rotation.x = ride.p[2] * feel;
   boat.updateMatrixWorld();
+  /* a depth gauge reads the water standing over her, which changes as she and the sea rise and fall */
+  depthGauge.swell((waveHeight(0, 0) - ride.p[0]) * feel);
   sun.target.position.y = boat.position.y;
   sun.target.updateMatrixWorld();
   sun.position.y += boat.position.y;

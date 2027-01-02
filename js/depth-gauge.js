@@ -69,8 +69,9 @@ const depthGauge = (() => {
   const mark = el.querySelector(".mark"),
     needle = el.querySelector(".needle"),
     ghost = el.querySelector(".ghost");
+  let wash = 0; /* metres of water coming and going over the keel as the waves pass */
   function show(actual = 0) {
-    needle.style.transform = `rotate(${deg(actual)}deg)`;
+    needle.style.transform = `rotate(${deg(actual + wash)}deg)`;
     mark.style.transform = `rotate(${deg(state.depth)}deg)`;
     el.classList.toggle("idle", state.dive !== "Set depth");
     el.setAttribute("aria-valuenow", state.depth);
@@ -143,6 +144,11 @@ const depthGauge = (() => {
     show(actual) {
       now = actual;
       show(actual);
+    },
+    /* every frame, so that the needle lives with the sea */
+    swell(m) {
+      wash = m;
+      needle.style.transform = `rotate(${deg(now + wash)}deg)`;
     },
   };
 })();
