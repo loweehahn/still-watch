@@ -709,19 +709,18 @@ button[aria-disabled="true"] {
   dominant-baseline: central;
   pointer-events: none;
 }
-/* a thin ring of the face's own colour, to part the lettering from a pointer under it */
-#tele .word {
-  paint-order: stroke;
-  stroke: #d9cea9;
-  stroke-width: 1.1;
-  stroke-linejoin: round;
+#tele .symbol {
+  fill: #1d1a13;
+  pointer-events: none;
 }
-#tele .word {
-  font-size: 6.8px;
-  font-weight: 600;
-}
-#tele text.stop {
+#tele .symbol.Stop {
   fill: #a62a1c;
+}
+#tele .chevron {
+  fill: none;
+  stroke: #1d1a13;
+  stroke-width: 8;
+  stroke-linejoin: round;
 }
 #tele .knots {
   font-size: 8.6px;

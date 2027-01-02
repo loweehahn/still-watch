@@ -3,19 +3,27 @@
    engine room answers with the small red pointer a moment later. Orders go through the hidden buttons in
    #speeds and #drive, so that the rules for holding, refusing and restoring the engines live in one place. */
 const telegraph = (() => {
-  /* name, German lettering (shortened as the real dials did, to fit one line), centre of its sector in degrees from the top, and how wide that
-     is. The dial shows German only, as the real ones did; the names are for the code and screen readers. */
+  /* name, centre of its sector in degrees from the top, and how wide that is */
   const ORDERS = [
-      ["Stop", "Stopp", -130.5, 35],
-      ["Slow", "Langs. Fahrt", -95.5, 35],
-      ["Half", "Halbe Fahrt", -60.5, 35],
-      ["Full", "Große Fahrt", -25.5, 35],
+      ["Stop", -130.5, 35],
+      ["Slow", -95.5, 35],
+      ["Half", -60.5, 35],
+      ["Full", -25.5, 35],
     ],
     DRIVES = [
-      ["bDiesel", "Dieselmotoren", 43, 70],
-      ["bMotors", "E-Maschinen", 113, 70],
+      ["bDiesel", 43, 70],
+      ["bMotors", 113, 70],
     ],
     ALL = [...ORDERS, ...DRIVES],
+    /* drawn pointing up: a square to stop, one to three chevrons for speed, a drop of oil and a bolt */
+    SYMBOLS = {
+      Stop: '<rect x="-16" y="-16" width="32" height="32" rx="4"/>',
+      Slow: '<path class="chevron" d="M-17 8L0 -8L17 8"/>',
+      Half: '<path class="chevron" d="M-18 1L0 -15L18 1M-18 16L0 0L18 16"/>',
+      Full: '<path class="chevron" d="M-19 -6L0 -22L19 -6M-19 9L0 -7L19 9M-19 24L0 8L19 24"/>',
+      bDiesel: '<path d="M0 -30C9 -15 20 -3 20 10A20 20 0 0 1 -20 10C-20 -3 -9 -15 0 -30Z"/>',
+      bMotors: '<path d="M6 -32L-18 5H-2L-8 32L19 -7H3Z"/>',
+    },
     el = $("tele"),
     at = (d, r) => {
       const a = (d * Math.PI) / 180;
@@ -30,24 +38,22 @@ const telegraph = (() => {
       ];
       return `M${a}A49.4 49.4 0 0 1 ${b}L${c}A10 10 0 0 0 ${e}Z`;
     };
-  /* Laid out after the telegraphs of the boats, lettered round the spokes, and cased, faced and pointed like
-     the depth dial beside it. Our own drawing. */
+  /* Laid out after the telegraphs of the boats, and cased, faced and pointed like the depth dial beside it,
+     with symbols where the real ones were lettered. Our own drawing. */
   let face = "",
-    words = "";
-  const label = (key, d, german) => {
-    const [x, y] = at(d, 29.5);
-    /* lettering runs along the spoke, the right way up on either side */
-    words +=
-      `<g transform="translate(${x} ${y}) rotate(${(d < 0 ? d + 90 : d - 90).toFixed(2)})">` +
-      `<text class="word ${key}" y="0">${german}</text></g>`;
+    signs = "";
+  /* the orders' symbols point out along their spokes; the engines' stay upright */
+  const sign = (key, d, turn) => {
+    const [x, y] = at(d, 32);
+    signs += `<g class="symbol ${key}" transform="translate(${x} ${y}) rotate(${turn}) scale(0.36)">${SYMBOLS[key]}</g>`;
   };
-  ORDERS.forEach(([name, german, d, span]) => {
+  ORDERS.forEach(([name, d, span]) => {
     face += `<path class="sector" data-key="${name}" d="${sector(d, span)}"/>`;
-    label(name.toLowerCase(), d, german);
+    sign(name, d, d);
   });
-  DRIVES.forEach(([id, german, d, span]) => {
+  DRIVES.forEach(([id, d, span]) => {
     face += `<path class="sector" data-key="${id}" d="${sector(d, span)}"><title></title></path>`;
-    label(id, d, german);
+    sign(id, d, 0);
   });
   const art = gaugeArt("tele");
   el.innerHTML =
@@ -60,11 +66,11 @@ const telegraph = (() => {
     art.shade +
     /* a black pointer like the depth dial's, kept short of the lettering, and the brass knob at the rim it is
        cranked by */
-    `<g class="lift"><g class="lever"><path d="M59.7 45.5H60.3L61.8 53L60.8 56L61 66H59L59.2 56L58.2 53Z"/>` +
-    `<circle class="index" cx="60" cy="8" r="6.6" fill="${art.url("Knob")}"/>` +
-    `<circle cx="60" cy="8" r="2" fill="#3b2a09"/></g></g>` +
-    words /* over the pointer, so that the order it lies across can still be read */ +
-    `<g class="lift"><g class="answer"><path d="M60 46.5L62.3 56H57.7Z"/></g></g>` +
+    `<g class="lift"><g class="lever"><path d="M59.7 48.6H60.3L61.8 54L60.8 56.5L61 66H59L59.2 56.5L58.2 54Z"/>` +
+    `<circle class="index" cx="60" cy="6" r="5.9" fill="${art.url("Knob")}"/>` +
+    `<circle cx="60" cy="6" r="1.8" fill="#3b2a09"/></g></g>` +
+    signs +
+    `<g class="lift"><g class="answer"><path d="M60 49.4L62.3 56H57.7Z"/></g></g>` +
     art.hub +
     art.glass +
     `</svg>`;
@@ -75,7 +81,7 @@ const telegraph = (() => {
     const r = el.getBoundingClientRect();
     return (Math.atan2(e.clientX - r.x - r.width / 2, r.y + r.height / 2 - e.clientY) * 180) / Math.PI;
   };
-  const nearest = (a) => ALL.reduce((best, o) => (Math.abs(o[2] - a) < Math.abs(best[2] - a) ? o : best));
+  const nearest = (a) => ALL.reduce((best, o) => (Math.abs(o[1] - a) < Math.abs(best[1] - a) ? o : best));
   /* the gong inside the telegraph, heard only with sea sounds on */
   function bell(times) {
     if (!snd.on || !snd.ctx) return;
@@ -94,7 +100,7 @@ const telegraph = (() => {
   const current = () => ORDERS.find((o) => o[0] === engineOrder());
   /* put the handle where the order stands, whoever gave it, and light the engines in use */
   function show() {
-    const [name, , d] = current(),
+    const [name, d] = current(),
       held = hoveTo();
     if (!turning) lever.style.transform = `rotate(${d}deg)`;
     ORDERS.forEach((o) => lit(o[0], o[0] === name));
