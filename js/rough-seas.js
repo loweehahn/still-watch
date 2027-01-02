@@ -152,6 +152,31 @@ function diveOrdered() {
   save();
   showPlant();
 }
+/* diesels or motors: a choice only on the surface, and kept through a dive */
+function driveOrder(motors) {
+  if (!!state.motors === motors) return;
+  state.motors = motors;
+  save();
+  log(motors ? "Diesels stopped. Running on the electric motors." : "Diesels started.");
+  showPlant();
+}
+$("bDiesel").onclick = () => driveOrder(false);
+$("bMotors").onclick = () => driveOrder(true);
+function showDrive() {
+  const up = state.dive === "Surface",
+    dry = sub.fuel <= 0,
+    motors = up ? !!state.motors || dry : sub.engine === "electric",
+    low = sub.batt <= MOTOR_RESERVE;
+  [
+    ["bDiesel", !motors, dry, "Bunkers empty", "Diesels: charge the battery and run the still"],
+    ["bMotors", motors, low, "Needs more than 10% battery", "Electric motors: quiet, but drains the battery"],
+  ].forEach(([id, pressed, none, why, what]) => {
+    const b = $(id);
+    b.setAttribute("aria-pressed", pressed);
+    b.disabled = !up || (none && !pressed);
+    b.title = !up ? "A choice on the surface only" : none ? why : what;
+  });
+}
 $("bSnort").onclick = () => {
   state.snort = !state.snort;
   save();
@@ -275,23 +300,27 @@ function timeLeft() {
     "rBatt",
     sub.batt <= 0
       ? "Battery flat."
-      : sub.engine === "electric"
-        ? "Flat in " +
-          about(sub.batt / drainAt(revs)) +
-          " at this speed" +
-          (speed > 0.3
-            ? ", or " + Math.round((sub.batt / drainAt(revs)) * speed * KM * 0.1) * 10 + " km"
-            : "") +
-          ", using " +
-          (drainAt(revs) * 100).toFixed(drainAt(revs) < 0.02 ? 1 : 0) +
-          "% an hour."
-        : diesels && sub.batt <= 0.995 && chargeAt(sub.batt, revs, sub.engine)
-          ? "Charging, full in about " + span(fullIn()) + "."
-          : "Not draining now. Submerged " +
-            ahead +
-            ", lasts " +
-            about(sub.batt / drainAt(RUN.electric[order])) +
-            ".",
+      : sub.motors
+        ? "On the motors: diesels take over at 10% in " +
+          about((sub.batt - MOTOR_RESERVE) / drainAt(sub.load(revs))) +
+          " at this speed."
+        : sub.engine === "electric"
+          ? "Flat in " +
+            about(sub.batt / drainAt(sub.load(revs))) +
+            " at this speed" +
+            (speed > 0.3
+              ? ", or " + Math.round((sub.batt / drainAt(sub.load(revs))) * speed * KM * 0.1) * 10 + " km"
+              : "") +
+            ", using " +
+            (drainAt(sub.load(revs)) * 100).toFixed(drainAt(sub.load(revs)) < 0.02 ? 1 : 0) +
+            "% an hour."
+          : diesels && sub.batt <= 0.995 && chargeAt(sub.batt, revs, sub.engine)
+            ? "Charging, full in about " + span(fullIn()) + "."
+            : "Not draining now. Submerged " +
+              ahead +
+              ", lasts " +
+              about(sub.batt / drainAt(RUN.electric[order])) +
+              ".",
   );
   /* the two gases: what is left before the limit that forces her up, plus the hours the stores can hold it off */
   const gas = (id, limit, hours) =>
@@ -409,6 +438,7 @@ function showPlant() {
   const oil = sub.fuel * 100;
   $("rFuel").textContent = (oil < 10 ? oil.toFixed(1) : oil < 100 ? Math.floor(oil) : 100) + "%";
   $("rFuel").style.color = oil < 15 ? "#ff9b7a" : "";
+  showDrive();
   trends();
   timeLeft();
   showMeet();

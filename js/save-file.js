@@ -54,7 +54,7 @@ function readSave(text) {
   num("batt", 0, 1);
   num("at", 0, Date.now());
   Object.entries(AIR).forEach(([k, [lo, hi]]) => num(k, lo, hi));
-  ["snort", "captain", "cine"].forEach((k) => {
+  ["snort", "motors", "captain", "cine"].forEach((k) => {
     if (typeof from[k] === "boolean") to[k] = from[k];
   });
   const pl = from.place;

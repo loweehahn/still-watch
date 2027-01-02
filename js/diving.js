@@ -54,6 +54,7 @@ const TOLD = {
   snorkel: ["Snorkel up, diesels running. Charging batteries.", 0],
   unsnorkel: ["Diesels stopped, snorkel coming down.", 0],
   dry: ["Fuel bunkers empty. Creeping on the battery. Call the Milk Cow.", 0],
+  reserve: ["Battery down to a tenth. Diesels started again.", 0],
   valve: ["A wave shuts the snorkel valve. Ears pop.", 0],
   stuffy: ["Heads ache. The air is getting heavy.", 0],
   foul: ["The air is foul. Surfacing to breathe.", "rush"],
@@ -67,6 +68,10 @@ function tell(what) {
   }
   const [text, noise] = TOLD[what];
   log(text);
+  if (what === "reserve") {
+    state.motors = false;
+    save();
+  }
   if (noise) diveNoise(noise);
   if ((what === "dead" || what === "foul") && state.dive !== "Surface") order("Surface");
 }
@@ -159,7 +164,7 @@ function catchUp(seconds) {
   meetAway(seconds); /* before the voyage, so that what came aboard is then used */
   const end = sub.away(
     seconds,
-    { under: state.dive !== "Surface", depth: wantDepth(), snorkel: !!state.snort },
+    { under: state.dive !== "Surface", depth: wantDepth(), snorkel: !!state.snort, motors: !!state.motors },
     hove ? "Stop" : state.speed,
     captainEases(WEATHER[state.weather] ? WEATHER[state.weather].sea : wx.sea, 0.6) ? EASE : 1,
     hove ? "Stop" : state.surfaceSpeed || state.speed,
@@ -203,6 +208,11 @@ function catchUp(seconds) {
   if (end.flat) log("The battery ran flat while you were away, so she came up to recharge.");
   if (end.foul) log("The air turned foul while you were away, so she came up to breathe.");
   if (end.dry) log("The fuel ran out while you were away.");
+  if (end.reserve) {
+    state.motors = false;
+    save();
+    log("She ran on the motors until the battery was down to a tenth, then the diesels took over.");
+  }
 }
 function stepDive(dt) {
   const now = Date.now(),
@@ -214,7 +224,7 @@ function stepDive(dt) {
   const awash = sub.snort === 1 && waveHeight(head.x, head.z) > head.y;
   sub.step(
     dt,
-    { under: state.dive !== "Surface", depth: wantDepth(), snorkel: !!state.snort },
+    { under: state.dive !== "Surface", depth: wantDepth(), snorkel: !!state.snort, motors: !!state.motors },
     revs,
     gap > 2 ? 0 : gap * rate,
     awash,

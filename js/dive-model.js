@@ -15,6 +15,8 @@ const RUN = {
   diesel: { Stop: 0, Slow: 4, Half: 8, Full: 14 },
   electric: { Stop: 0, Slow: 5, Half: 10, Full: 16.5 },
   snorkel: { Stop: 0, Slow: 5, Half: 6, Full: 12 },
+  /* on the surface by choice. The study gives about 18 kn at full power; Slow and Half are estimates */
+  motors: { Stop: 0, Slow: 5, Half: 10, Full: 18 },
 };
 /* Fuel. The study gives 228 t of oil, 250 t with the regulating tank, for 15,500 miles at 10 kn or 11,150 at 12 kn.
    The other points on the curve, and the oil burnt to fill the battery, are estimates. */
@@ -62,6 +64,7 @@ const WATER_L = 6000,
   STILL = 120 / 24,
   STILL_OIL = 2,
   PUMP_OIL = 20; /* litres an hour, litres an hour, kilograms of oil an hour */
+const MOTOR_RESERVE = 0.1; /* on the surface the diesels take back over here, so there is charge to dive on */
 const BLOW_NEED = 0.3,
   BLOW_COST = 0.4,
   PUMP = 1; /* shares of a full charge; PUMP is per hour */
@@ -96,6 +99,7 @@ function makeDive(o) {
     valve: false,
     dead: false,
     planes: 0,
+    motors: false /* on the electric motors by choice, on the surface */,
   };
   if (o.depth) {
     s.phase = "submerged";
@@ -110,17 +114,25 @@ function makeDive(o) {
   const diesels = () => s.fuel > 0;
   /* speed through the water for an engine order: with empty bunkers she can only creep on the surface */
   s.knots = (order, ease = 1) => {
+    if (s.motors && s.engine === "electric") return s.batt <= 0 ? 0 : RUN.motors[order] * ease;
     if (s.engine === "electric")
       return s.batt <= 0 ? 0 : !diesels() && s.d < 8 ? Math.min(5, RUN.electric[order]) : RUN.electric[order];
     return RUN[s.engine][order] * (s.engine === "diesel" ? ease : 1);
   };
   /* what the motors or diesels use, and put back, over some hours at a speed */
+  /* surfaced she makes more knots for the same power, so the drain is capped at the motors' full power */
+  s.load = (kn) => (s.motors ? Math.min(kn, RUN.electric.Full) : kn);
   s.hours = 0; /* ship time the model has run, for judging how fast things change */
   s.power = (kn, hours, tell) => {
     s.hours += hours;
     s.run += kn * KM * hours;
     if (s.engine === "electric") {
-      s.batt = Math.max(0, s.batt - drainAt(kn) * hours);
+      s.batt = Math.max(0, s.batt - drainAt(s.load(kn)) * hours);
+      if (s.motors && s.batt <= MOTOR_RESERVE && diesels()) {
+        s.motors = false;
+        s.engine = "diesel";
+        tell("reserve");
+      }
       return;
     }
     if (s.valve) return;
@@ -262,7 +274,8 @@ function makeDive(o) {
     s.valve = shut;
     const open = !under && s.d < 8 && s.tanks < 0.45; /* hatch open to the sky */
     s.airing = open || (s.snort === 1 && !s.valve);
-    s.engine = !diesels() ? "electric" : open ? "diesel" : s.snort === 1 ? "snorkel" : "electric";
+    s.motors = open && diesels() && !!want.motors;
+    s.engine = !diesels() || s.motors ? "electric" : open ? "diesel" : s.snort === 1 ? "snorkel" : "electric";
 
     /* planes only bite with way on; stopped, she is worked up and down with the trim tanks */
     const bite = (U * U) / (U * U + 2.2);
@@ -298,10 +311,14 @@ function makeDive(o) {
   s.away = (seconds, want, order, ease = 1, onceUp = order) => {
     let t = 0,
       fine = 900;
-    const end = { flat: false, foul: false, dry: false, miles: 0 };
+    const end = { flat: false, foul: false, dry: false, reserve: false, miles: 0 };
     const orders = Object.assign({}, want);
     const note = (what) => {
       if (what === "dry") end.dry = true;
+      if (what === "reserve") {
+        end.reserve = true;
+        orders.motors = false;
+      }
       if (what === "dead" || what === "foul") {
         end[what === "dead" ? "flat" : "foul"] = true;
         orders.under = orders.snorkel = false;

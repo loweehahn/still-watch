@@ -45,6 +45,7 @@ const state = {
   dive: "Surface",
   depth: 60,
   snort: false,
+  motors: false,
   batt: 1,
   co2: 0.04,
   o2: 20.9,
