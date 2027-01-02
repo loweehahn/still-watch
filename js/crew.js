@@ -11,6 +11,49 @@ const P = {
   lip: mat(0x9a6a55, { rough: 0.6, wear: 0, metal: 0 }),
 };
 const UP = V3(0, 1, 0);
+/* ---------- warm clothing ----------
+   Every figure carries a sweater and a heavy coat over its working rig, shown as the temperature asks. Only live
+   weather has a temperature; snow calls for coats in any case. */
+const SWEATER_AT = 15,
+  COAT_AT = 7,
+  WARM = [
+    {
+      cloth: mat(0x8f8770, { rough: 0.98, wear: 0, metal: 0 }) /* a thick undyed roll-neck */,
+      body: 1.07,
+      arm: 1.16,
+      hem: 0,
+      neck: 0.034,
+    },
+    {
+      cloth: mat(0x4a3827, { rough: 0.5, wear: 0, metal: 0.06 }) /* a leather watch coat */,
+      body: 1.16,
+      arm: 1.34,
+      hem: 0.1,
+      neck: 0.044,
+    },
+  ],
+  scarf = mat(0xa9a390, { rough: 0.95, wear: 0, metal: 0 }),
+  wardrobe = [[], []];
+let worn = 0;
+const warmth = () => {
+  const t = state.weather === "Live" ? Math.round(LIVE.temp) : Infinity;
+  return t <= COAT_AT || wx.snow > 0.15 ? 2 : t <= SWEATER_AT ? 1 : 0;
+};
+function dressCrew() {
+  const now = warmth();
+  if (now === worn) return;
+  worn = now;
+  wardrobe.forEach((list, i) => list.forEach((o) => (o.visible = worn === i + 1)));
+}
+function garment(level, parent, make) {
+  const g = new THREE.Group();
+  g.userData.live = true;
+  parent.add(g);
+  make(g);
+  bake(g);
+  g.visible = worn === level + 1;
+  wardrobe[level].push(g);
+}
 function limb(a, b, r1, r2, m, parent) {
   /* a tapered, round-ended segment */
   const d = b.clone().sub(a),
@@ -35,6 +78,17 @@ function elbow(s, h, a, b, pole) {
   const n = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
   return s.clone().addScaledVector(d, along).addScaledVector(n, out);
 }
+const TORSO = [
+  [0, 0],
+  [0.15, 0.01],
+  [0.16, 0.1],
+  [0.148, 0.2],
+  [0.174, 0.32],
+  [0.205, 0.43],
+  [0.208, 0.5],
+  [0.155, 0.565],
+  [0.062, 0.605],
+];
 /* pose: stand | sit, hands: binoculars | rail | mug | rest | lean; the figure faces +x */
 const STAND = 0.94,
   SIT = { hip: 0.13, thigh: 1.62, knee: -1.1 };
@@ -84,17 +138,7 @@ function sailor(x, y, z, face, o) {
   g.add(up);
   const lathe = add(
     new THREE.LatheGeometry(
-      [
-        [0, 0],
-        [0.15, 0.01],
-        [0.16, 0.1],
-        [0.148, 0.2],
-        [0.174, 0.32],
-        [0.205, 0.43],
-        [0.208, 0.5],
-        [0.155, 0.565],
-        [0.062, 0.605],
-      ].map((q) => new THREE.Vector2(q[0], q[1])),
+      TORSO.map((q) => new THREE.Vector2(q[0], q[1])),
       18,
     ),
     coat,
@@ -129,6 +173,12 @@ function sailor(x, y, z, face, o) {
     const el = elbow(sh, hand, 0.31, 0.29, pole);
     limb(sh, el, 0.059, 0.048, coat, held);
     limb(el, hand, 0.052, 0.038, coat, held);
+    WARM.forEach((w, level) =>
+      garment(level, held, (c) => {
+        limb(sh, el, 0.059 * w.arm, 0.048 * w.arm, w.cloth, c);
+        limb(el, el.clone().lerp(hand, 0.86), 0.052 * w.arm, 0.038 * w.arm, w.cloth, c);
+      }),
+    );
     ball(0.042, M.skin, hand.x, hand.y, hand.z, held, 1.1, 0.8, 0.9);
     ball(0.02, M.skin, hand.x + 0.025, hand.y + 0.022, hand.z - s * 0.022, held);
   });
@@ -154,12 +204,42 @@ function sailor(x, y, z, face, o) {
       wrist = hand.clone().sub(el);
     limb(V3(0, 0, 0), wrist, 0.052, 0.038, coat, fore);
     ball(0.042, M.skin, wrist.x, wrist.y, wrist.z, fore, 1.1, 0.8, 0.9);
+    WARM.forEach((w, level) => {
+      garment(level, arm, (c) => limb(V3(0, 0, 0), el, 0.059 * w.arm, 0.048 * w.arm, w.cloth, c));
+      garment(level, fore, (c) =>
+        limb(V3(0, 0, 0), wrist.clone().multiplyScalar(0.86), 0.052 * w.arm, 0.038 * w.arm, w.cloth, c),
+      );
+    });
     bake(fore);
     bake(arm);
     arm.userData.fore = fore;
     arm.visible = false;
     return arm;
   });
+  WARM.forEach((w, level) =>
+    garment(level, up, (c) => {
+      const shape = TORSO.map((q) => new THREE.Vector2(q[0], q[1]));
+      if (w.hem) shape.splice(0, 1, new THREE.Vector2(0.17, -w.hem));
+      add(new THREE.LatheGeometry(shape, 18), w.cloth, 0, hip - 0.04, 0, c).scale.set(
+        0.74 * w.body,
+        1.01,
+        1.08 * w.body,
+      );
+      add(new THREE.TorusGeometry(0.066, w.neck, 8, 16), w.cloth, 0.004, hip + 0.575, 0, c).rotation.x =
+        Math.PI / 2;
+      if (level) {
+        add(new THREE.CylinderGeometry(0.074, 0.08, 0.06, 16, 1, true), scarf, 0.006, hip + 0.61, 0, c);
+        add(
+          new THREE.CylinderGeometry(0.184, 0.184, 0.05, 18, 1, true),
+          P.boot,
+          0,
+          hip + 0.08,
+          0,
+          c,
+        ).scale.set(0.78, 1, 1.12);
+      }
+    }),
+  );
   const head = new THREE.Group();
   head.userData.live = true;
   head.position.set(0.012, hip + 0.71, 0);
@@ -619,6 +699,7 @@ function place(c, t) {
   });
 }
 function moveCrew(dt, calmDeck) {
+  dressCrew();
   const gone = sub.below * CLEAR; /* seconds since the alarm, or left to the end of coming up */
   const drill = (c) =>
     clamp((gone - (c.route.by - c.route.total / c.route.rate)) * c.route.rate, 0, c.route.total);
