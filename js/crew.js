@@ -37,7 +37,7 @@ const SWEATER_AT = 15,
 let worn = 0;
 const warmth = () => {
   const t = state.weather === "Live" ? Math.round(LIVE.temp) : Infinity;
-  return t <= COAT_AT || wx.snow > 0.15 ? 2 : t <= SWEATER_AT ? 1 : 0;
+  return t <= COAT_AT || wx.snow > 0.15 || state.weather === "Ice" ? 2 : t <= SWEATER_AT ? 1 : 0;
 };
 function dressCrew() {
   const now = warmth();

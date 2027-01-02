@@ -163,6 +163,7 @@ async function goLive() {
     LIVE_WIND.from = Number.isFinite(now.wind_direction_10m) ? now.wind_direction_10m : null;
     const wasHot = tooHot();
     LIVE.temp = now.temperature_2m;
+    LIVE.lat = at.lat; /* ice is only met in high latitudes */
     if (tooHot() !== wasHot)
       log(
         tooHot()

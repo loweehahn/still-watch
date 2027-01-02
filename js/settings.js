@@ -27,6 +27,7 @@ const WEATHER = {
   Overcast: { sea: 1.0, cloud: 0.85, over: 0.8, fog: 0.0011, rain: 0, snow: 0, wind: 0.55, thunder: 0 },
   Rain: { sea: 1.15, cloud: 0.95, over: 1, fog: 0.0024, rain: 1, snow: 0, wind: 0.65, thunder: 0 },
   Snow: { sea: 0.9, cloud: 0.95, over: 1, fog: 0.003, rain: 0, snow: 0.8, wind: 0.45, thunder: 0 },
+  Ice: { sea: 0.45, cloud: 0.6, over: 0.5, fog: 0.0009, rain: 0, snow: 0, wind: 0.25, thunder: 0 },
   Fog: { sea: 0.4, cloud: 0.6, over: 0.7, fog: 0.0105, rain: 0, snow: 0, wind: 0.2, thunder: 0 },
   "Heavy swell": { sea: 2.1, cloud: 0.9, over: 0.85, fog: 0.0014, rain: 0.25, snow: 0, wind: 1, thunder: 0 },
   Storm: { sea: 1.6, cloud: 0.97, over: 1, fog: 0.0022, rain: 1, snow: 0, wind: 0.9, thunder: 1 },

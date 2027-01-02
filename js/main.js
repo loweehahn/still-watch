@@ -172,6 +172,7 @@ function frame(now) {
   smoke.m.color.copy(U.uHorizon.value).multiplyScalar(0.75);
   stepWind(dt);
   stepSnow(dt);
+  iceField.step(dt, flow);
   /* it takes about a minute of snow to whiten her and longer to clear; a dive washes it all away */
   const lies = clamp(wx.snow * 1.3, 0, 1) * (1 - 0.6 * smooth(0.9, 1.9, wx.sea));
   if (sub.d > 9) uSnow.value = 0;
