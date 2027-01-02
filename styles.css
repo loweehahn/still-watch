@@ -198,6 +198,33 @@ body.bare #tip {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
+/* the menus open as a tray above the everyday controls, one at a time */
+.tray {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  align-items: flex-end;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tray[hidden] {
+  display: none;
+}
+#menus {
+  margin-left: auto;
+}
+/* with a menu open, the panel comes in front of the floating depth dial */
+#dock.open {
+  z-index: 4;
+}
+#plant:empty {
+  display: none;
+}
+#menus button[aria-expanded="true"] {
+  border-color: var(--brass);
+  color: var(--brass);
+}
 fieldset {
   border: 0;
   margin: 0;
@@ -277,14 +304,21 @@ input[type="range"] {
   color: var(--muted);
 }
 #met[hidden],
-#met form[hidden] {
+#metForm[hidden] {
   display: none;
 }
-#met form {
+#metForm {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 3px;
+  font-size: 12px;
+  color: var(--muted);
 }
-#met input {
+#metNote {
+  flex-basis: 100%;
+}
+#metForm input {
   font: 400 13px var(--body);
   color: var(--text);
   background: transparent;
@@ -293,7 +327,7 @@ input[type="range"] {
   padding: 5px 8px;
   width: 140px;
 }
-#met a {
+#metForm a {
   color: var(--brass);
 }
 button:disabled,
@@ -334,8 +368,6 @@ button[aria-disabled="true"] {
   padding: 7px 12px;
 }
 #dock.folded > :not(#met),
-#dock.folded #met form,
-#dock.folded #metNote,
 #dock.folded:has(#met[hidden]) {
   display: none;
 }

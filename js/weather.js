@@ -10,6 +10,7 @@ function showMet(message) {
     $("metText").textContent =
       "Live weather is only in the downloaded copy, because this page is not allowed to go online. Your clock works here.";
   } else if (message !== undefined) $("metText").textContent = message;
+  $("metForm").hidden = $("metNote").hidden = !on || HOSTED;
   $("metHere").hidden = !state.place;
   resize();
 }

@@ -120,6 +120,7 @@ These are decisions, not accidents. Change them only when asked.
 
 ### Screen
 
+- The lower panel keeps only diving, engines, status and weather on show. Everything else sits in three trays (View, Weather and time, More) opened one at a time from `#menus`; put new settings in a tray, not on the main rows.
 - The top panel and branding never auto-hide. The lower panel stays until "Hide controls", which leaves the weather report showing. The log and the mouse pointer fade after 3 s of stillness. `H` clears everything.
 - Drift cycles only Orbit, Waterline and Gull.
 - Full frame rate: a 30 fps cap was tried and reverted.

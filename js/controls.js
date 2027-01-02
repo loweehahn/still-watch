@@ -27,3 +27,26 @@ group("weathers", (HOSTED ? [] : ["Live"]).concat(Object.keys(WEATHER)), "weathe
     log("Weather turning: " + n.toLowerCase() + ".");
   }
 });
+
+/* ---------- the panel's menus ---------- */
+let openTray = "";
+function showTray(id) {
+  openTray = id === openTray ? "" : id;
+  [...$("menus").children].forEach((b) => {
+    const open = b.dataset.tray === openTray;
+    b.setAttribute("aria-expanded", open);
+    $(b.dataset.tray).hidden = !open;
+  });
+  $("dock").classList.toggle("open", !!openTray);
+  $("dock").scrollTop = 0;
+}
+[...$("menus").children].forEach((b) => {
+  b.onclick = () => showTray(b.dataset.tray);
+});
+/* a click on the sea, or Escape, puts the menu away */
+addEventListener("pointerdown", (e) => {
+  if (openTray && !e.target.closest("#dock, #bDock, #dial, #book")) showTray("");
+});
+addEventListener("keydown", (e) => {
+  if (openTray && e.key === "Escape") showTray("");
+});

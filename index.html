@@ -108,15 +108,88 @@
     </div>
 
     <div class="hud" id="dock">
-      <fieldset>
-        <legend>View</legend>
-        <div class="seg" id="views"></div>
-      </fieldset>
+      <div class="tray" id="trayView" role="group" aria-label="View" hidden>
+        <fieldset>
+          <legend>View</legend>
+          <div class="seg" id="views"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Screen</legend>
+          <div class="seg">
+            <button id="bDial" aria-pressed="true" title="Hide the depth dial">Depth dial</button>
+            <button id="bFull">Full screen</button>
+            <button id="bCine" aria-pressed="true">Cinematic graphics</button>
+            <button id="bHide">Hide panel (H)</button>
+          </div>
+        </fieldset>
+      </div>
+      <div class="tray" id="trayWeather" role="group" aria-label="Weather and time" hidden>
+        <fieldset>
+          <legend>Weather</legend>
+          <div class="seg" id="weathers"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Passing of time</legend>
+          <div class="seg" id="rates"></div>
+        </fieldset>
+        <div>
+          <label class="cap" for="hour">Time of day</label
+          ><input id="hour" type="range" min="0" max="24" step="0.05" value="17.5" />
+        </div>
+        <div><label class="cap" for="date">Date</label><input id="date" type="date" /></div>
+        <form id="metForm" hidden>
+          <input
+            id="metPlace"
+            type="text"
+            placeholder="Town or city"
+            aria-label="Town or city"
+            autocomplete="off"
+            maxlength="80"
+          /><button type="submit">Use this place</button
+          ><button type="button" id="metHere">Use my location</button>
+          <span id="metNote"
+            >Live weather sends your position, rounded to about 11 km, to
+            <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, which supplies the
+            data.</span
+          >
+        </form>
+      </div>
+      <div class="tray" id="trayMore" role="group" aria-label="More" hidden>
+        <fieldset>
+          <legend>Listen</legend>
+          <div class="seg">
+            <button id="bSound" aria-pressed="false">Sea sounds</button>
+            <button id="bMusic" aria-pressed="false">Music</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Command</legend>
+          <div class="seg">
+            <button
+              id="bCaptain"
+              aria-pressed="true"
+              title="Let the captain ease the engines and shut the hatch in heavy seas"
+            >
+              Captain's judgement
+            </button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Records</legend>
+          <div class="seg">
+            <button id="bLog" aria-expanded="false">Ship's log</button>
+            <button id="bExport" title="Save battery, air, fuel, settings and log to a file">
+              Export save
+            </button>
+            <button id="bImport" title="Load a save file, replacing what is here">Import save</button>
+            <input id="saveFile" type="file" accept=".json,application/json" hidden />
+          </div>
+        </fieldset>
+      </div>
       <fieldset>
         <legend>Diving</legend>
         <div class="seg">
           <div class="seg" id="dives"></div>
-          <button id="bDial" aria-pressed="true" title="Hide the depth dial">Depth dial</button>
           <button id="bSnort" aria-pressed="false" title="Raise the snorkel">Snorkel</button>
           <button
             id="bCow"
@@ -127,10 +200,6 @@
         </div>
       </fieldset>
       <fieldset>
-        <legend>Weather</legend>
-        <div class="seg" id="weathers"></div>
-      </fieldset>
-      <fieldset>
         <legend>Engine order</legend>
         <div class="seg">
           <div class="seg" id="speeds"></div>
@@ -138,62 +207,21 @@
             <button id="bDiesel" aria-pressed="true">Diesel</button>
             <button id="bMotors" aria-pressed="false">Electric</button>
           </div>
-          <button
-            id="bCaptain"
-            aria-pressed="true"
-            title="Let the captain ease the engines and shut the hatch in heavy seas"
-          >
-            Captain's judgement
-          </button>
         </div>
       </fieldset>
-      <fieldset>
-        <legend>Passing of time</legend>
-        <div class="seg" id="rates"></div>
-      </fieldset>
-      <div>
-        <label class="cap" for="hour">Time of day</label
-        ><input id="hour" type="range" min="0" max="24" step="0.05" value="17.5" />
+      <div class="seg" id="menus">
+        <button data-tray="trayView" aria-controls="trayView" aria-expanded="false">View</button>
+        <button data-tray="trayWeather" aria-controls="trayWeather" aria-expanded="false">
+          Weather and time
+        </button>
+        <button data-tray="trayMore" aria-controls="trayMore" aria-expanded="false">More</button>
       </div>
-      <div><label class="cap" for="date">Date</label><input id="date" type="date" /></div>
-      <fieldset>
-        <legend>Listen and watch</legend>
-        <div class="seg">
-          <button id="bSound" aria-pressed="false">Sea sounds</button>
-          <button id="bMusic" aria-pressed="false">Music</button>
-          <button id="bFull">Full screen</button>
-          <button id="bCine" aria-pressed="true">Cinematic graphics</button>
-          <button id="bHide">Hide panel (H)</button>
-          <button id="bLog" aria-expanded="false">Ship's log</button>
-          <button id="bExport" title="Save battery, air, fuel, settings and log to a file">
-            Export save
-          </button>
-          <button id="bImport" title="Load a save file, replacing what is here">Import save</button>
-          <input id="saveFile" type="file" accept=".json,application/json" hidden />
-        </div>
-      </fieldset>
       <div id="ask" hidden role="alertdialog" aria-labelledby="askText">
         <span id="askText"></span> <button id="bReplace">Replace</button><button id="bKeep">Keep mine</button>
       </div>
       <p id="plant" role="status"></p>
       <div id="met" hidden>
         <span id="metText" role="status"></span>
-        <form id="metForm">
-          <input
-            id="metPlace"
-            type="text"
-            placeholder="Town or city"
-            aria-label="Town or city"
-            autocomplete="off"
-            maxlength="80"
-          /><button type="submit">Use this place</button
-          ><button type="button" id="metHere">Use my location</button>
-        </form>
-        <span id="metNote"
-          >Live weather sends your position, rounded to about 11 km, to
-          <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, which supplies the
-          data.</span
-        >
       </div>
     </div>
     <button class="hud" id="bDock" aria-controls="dock" aria-expanded="true">Hide controls</button>
