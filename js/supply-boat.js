@@ -6,7 +6,7 @@
 const HOME_COURSE = 247,
   CLOSE = ["approach", "rig", "pump", "cast", "company", "recall"],
   PHASES = ["passage", "wait"].concat(CLOSE, ["leave"]),
-  SHADOW = { x: -480, z: -170 } /* where she usually lies, in metres from us */,
+  SHADOW = { x: -480, z: -18 } /* where she usually lies, in metres from us */,
   LIE_TO = { x: 110, z: -100 } /* where she waits before closing to pass the hose */,
   GAP = 0.6 /* miles she has to make up when called, with us lying stopped */,
   COW_KN = 9 /* knots she makes towards us */,
@@ -465,7 +465,7 @@ const cow = (function () {
     const shadowing = !haul && (!ph || ph === "leave");
     if (haul) spot.set(70, 0, -42);
     else if (shadowing)
-      spot.set(SHADOW.x + Math.sin(T * 0.011) * 60, 0, SHADOW.z + Math.sin(T * 0.017 + 1) * 35);
+      spot.set(SHADOW.x + Math.sin(T * 0.011) * 60, 0, SHADOW.z + Math.sin(T * 0.017 + 1) * 10);
     else if (ph === "passage") {
       /* up from astern, out on our port side, to stand off ahead */
       const p = clamp(1 - m.left / GAP, 0, 1);

@@ -77,7 +77,7 @@ const U = {
   uSink: num(0),
   uHDR: num(1),
   uBreak: num(V3(999, 0, 0)),
-  uCow: num(V3(-480, -170, 0)) /* where the supply boat is, and how much wake she throws */,
+  uCow: num(V3(-480, -18, 0)) /* where the supply boat is, and how much wake she throws */,
   uMirror: TSL.texture(blankPicture),
   uMirrorMat: num(new THREE.Matrix4()),
   uMirrorOn: num(0),
@@ -753,13 +753,26 @@ const seaAbove = skinned(
       .mul(spd.mul(0.55).add(0.34))
       .mul(ragged.mul(0.8).add(0.6))
       .mul(max(moving, 0.35));
-    const sb = float(39).sub(q.x),
-      sb0 = max(sb, 0);
-    const roll = exp(sq(az.sub(hullW(q.x)).sub(0.7).sub(sb0.mul(0.3)).div(sb0.mul(0.045).add(0.55))).negate())
+    /* the bow wave starts at the stem, lies against the plating and only then peels away */
+    const sb = float(38.4).sub(q.x),
+      sb0 = max(sb, 0),
+      off = az.sub(hullW(q.x));
+    const arm = exp(
+      sq(
+        off
+          .sub(sb0.mul(sb0).div(sb0.add(8)).mul(0.33))
+          .sub(0.25)
+          .div(sb0.mul(0.045).add(0.45)),
+      ).negate(),
+    )
       .mul(exp(sb0.div(spd.mul(38).add(10)).negate()))
+      .mul(1.25);
+    const pile = exp(sq(off.sub(0.3).div(sb0.mul(0.09).add(0.55))).negate()).mul(
+      exp(sb0.div(7).negate()),
+    ); /* heaped at the stem */
+    const roll = max(arm, pile.mul(ragged.mul(0.6).add(0.7)))
       .mul(spd)
-      .mul(1.25)
-      .mul(step(0, sb));
+      .mul(smoothstep(-0.7, 0.5, sb));
     const bd = breakOffsetNode(q);
     const crest = smoothstep(0.3, 2, U.uBreak.y)
       .mul(exp(sq(bd.add(0.2).div(select(bd.lessThan(-0.2), float(2.6), float(8)))).negate()))
@@ -776,9 +789,20 @@ const seaAbove = skinned(
     const ahead = U.uCow.x.add(32).sub(q.x),
       aft2 = max(ahead, 0),
       side2 = q.y.sub(U.uCow.y).abs(),
-      flank = float(1).sub(exp(aft2.div(10).negate())).mul(2.9).add(0.3),
+      flank = float(1)
+        .sub(exp(aft2.div(10).negate()))
+        .mul(2.9)
+        .add(0.3),
       distant = smoothstep(150, 420, U.uCow.x.negate()); /* broader when far off, or it is lost to the eye */
-    const theirBow = exp(sq(side2.sub(flank).sub(0.4).sub(aft2.mul(0.28)).div(aft2.mul(0.05).add(distant.mul(2.2)).add(0.8))).negate())
+    const theirBow = exp(
+      sq(
+        side2
+          .sub(flank)
+          .sub(0.4)
+          .sub(aft2.mul(0.28))
+          .div(aft2.mul(0.05).add(distant.mul(2.2)).add(0.8)),
+      ).negate(),
+    )
       .mul(exp(aft2.div(distant.mul(40).add(30)).negate()))
       .mul(smoothstep(-1.5, 0.5, ahead))
       .mul(U.uCow.z)
