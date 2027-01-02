@@ -58,6 +58,17 @@ body.idle canvas#sea {
   gap: 12px;
   align-items: flex-start;
 }
+#badge {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+#version {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
 #brand img {
   width: 46px;
   height: 46px;

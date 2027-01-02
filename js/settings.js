@@ -1,4 +1,7 @@
 "use strict";
+/* shown under the logo, so the player can tell which copy has loaded: raise it with every change pushed */
+const VERSION = "1.0";
+document.getElementById("version").textContent = "v" + VERSION;
 const $ = (id) => document.getElementById(id);
 const canvas = $("sea");
 const TSL = THREE.TSL; /* three.js's shading language */
