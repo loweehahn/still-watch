@@ -1,6 +1,6 @@
 "use strict";
 /* shown under the logo, so the player can tell which copy has loaded: raise it with every change pushed */
-const VERSION = "2.71";
+const VERSION = "2.72";
 document.getElementById("version").textContent = "v" + VERSION;
 const $ = (id) => document.getElementById(id);
 const canvas = $("sea");

@@ -751,24 +751,20 @@ button[aria-disabled="true"] {
   font-weight: 700;
 }
 #tele .german {
-  font-size: 4.6px;
+  font-size: 4.4px;
   font-weight: 600;
 }
 #tele text.stop {
   fill: #a62a1c;
 }
 #tele .knots {
-  font-size: 9.5px;
+  font-size: 8.6px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 #tele .unit {
   font-size: 4.6px;
   letter-spacing: 0.14em;
-}
-#tele .maker {
-  font-size: 4.6px;
-  letter-spacing: 0.24em;
 }
 #tele .plate {
   font-size: 4.6px;

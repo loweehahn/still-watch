@@ -1,18 +1,18 @@
 /* The engine order telegraph: swing the red handle to ring down an order. Ahead orders lie on one side of
-   the face and the choice of diesels or motors on the other; the speed she is making shows at the top. The
+   the face and the choice of diesels or motors on the other; the speed she is making shows at the foot. The
    engine room answers with the small brass pointer a moment later. Orders go through the hidden buttons in
    #speeds and #drive, so that the rules for holding, refusing and restoring the engines live in one place. */
 const telegraph = (() => {
   /* name, German lettering, centre of its sector in degrees from the top, and how wide that is */
   const ORDERS = [
-      ["Stop", "Stopp", -118.5, 27],
-      ["Slow", "Langsame Fahrt", -91.5, 27],
-      ["Half", "Halbe Fahrt", -64.5, 27],
-      ["Full", "Große Fahrt", -37.5, 27],
+      ["Stop", "Stopp", -130.5, 35],
+      ["Slow", "Langsame Fahrt", -95.5, 35],
+      ["Half", "Halbe Fahrt", -60.5, 35],
+      ["Full", "Große Fahrt", -25.5, 35],
     ],
     DRIVES = [
-      ["bDiesel", "Dieselmotoren", 51, 54, "Diesel"],
-      ["bMotors", "E-Maschinen", 105, 54, "Electric"],
+      ["bDiesel", "Dieselmotoren", 43, 70, "Diesel"],
+      ["bMotors", "E-Maschinen", 113, 70, "Electric"],
     ],
     ALL = [...ORDERS, ...DRIVES],
     el = $("tele"),
@@ -39,11 +39,11 @@ const telegraph = (() => {
     /* lettering runs along the spoke, the right way up on either side */
     words +=
       `<g transform="translate(${x} ${y}) rotate(${(d < 0 ? d + 90 : d - 90).toFixed(2)})">` +
-      `<text class="word ${key}" y="-2.4">${big}</text><text class="german ${key}" y="3.6">${small}</text></g>`;
+      `<text class="word ${key}" y="-2.2">${big}</text><text class="german ${key}" y="3.2">${small}</text></g>`;
   };
   ORDERS.forEach(([name, german, d, span]) => {
     face += `<path class="sector" data-key="${name}" d="${sector(d, span)}"/>`;
-    label(name.toLowerCase(), d, 32, name.toUpperCase(), german);
+    label(name.toLowerCase(), d, 33.5, name.toUpperCase(), german);
   });
   DRIVES.forEach(([id, german, d, span, name]) => {
     face += `<path class="sector" data-key="${id}" d="${sector(d, span)}"><title></title></path>`;
@@ -75,10 +75,9 @@ const telegraph = (() => {
     screws +
     `<circle class="bezel" cx="60" cy="60" r="50"/><circle class="face" cx="60" cy="60" r="48.6"/>` +
     face +
-    `<text class="knots" x="60" y="27"></text>` +
-    `<text class="unit" x="60" y="35.5">SPEED</text>` +
-    `<text class="maker" x="60" y="90">PETREL</text>` +
-    `<text class="plate" x="60" y="99">MASCHINENTELEGRAF</text>` +
+    `<text class="knots" x="60" y="87"></text>` +
+    `<text class="unit" x="60" y="94.5">SPEED</text>` +
+    `<text class="plate" x="60" y="101.5">MASCHINENTELEGRAF</text>` +
     `<g class="lever"><path class="arm" d="M58.6 5H61.4L65 60H55Z"/>` +
     `<circle class="grip" cx="60" cy="5" r="7.4"/><circle class="knob" cx="60" cy="5" r="3.6"/></g>` +
     words /* over the handle, so that the order it lies across can still be read */ +
@@ -175,7 +174,7 @@ const telegraph = (() => {
     if (!turning) return;
     const a = angle(e);
     /* in the gap at the foot the handle stays put; elsewhere it goes where it is pulled */
-    if (Math.abs(a) <= 140) swing(a);
+    if (Math.abs(a) <= 150) swing(a);
   };
   /* the order is given once the handle is let go, not at every one it passes. A drive order rung, the handle
      goes back to the speed that stands */
@@ -183,7 +182,7 @@ const telegraph = (() => {
     if (!turning) return;
     turning = false;
     el.classList.remove("turning");
-    if (e.type === "pointerup" && Math.abs(last) <= 140) ring(nearest(last)[0]);
+    if (e.type === "pointerup" && Math.abs(last) <= 150) ring(nearest(last)[0]);
     else show();
   };
   el.onkeydown = (e) => {
@@ -198,7 +197,7 @@ const telegraph = (() => {
   show();
   return {
     show,
-    /* the speed she is making, written at the head of the dial */
+    /* the speed she is making, written at the foot of the dial */
     speed(text) {
       if (knots.textContent !== text) knots.textContent = text;
     },
