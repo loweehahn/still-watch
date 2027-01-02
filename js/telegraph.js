@@ -213,5 +213,5 @@ floatPanel({
   what: "the engine telegraph",
   /* its lettering needs more room than the depth dial's figures */
   scale: 1.4,
-  home: (box) => innerWidth - box.offsetWidth - (innerWidth > 620 ? 16 : 4),
+  home: (box) => innerWidth - box.offsetWidth - GRID,
 });

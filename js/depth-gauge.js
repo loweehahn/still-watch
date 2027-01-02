@@ -155,6 +155,16 @@ const depthGauge = (() => {
 
 /* Instruments that float over the sea: drag one by its rim or title to put it anywhere, or hide it. The
    place and whether it is hidden are kept under their own key, outside the save. */
+const GRID = 16; /* the pitch of the grid they snap to, and its margin from the edge of the screen */
+const snapGrid = document.createElement("div");
+snapGrid.id = "snapGrid";
+snapGrid.hidden = true;
+$("dial").before(snapGrid);
+/* columns are stretched a hair so that a whole number of them spans the window between its margins */
+const column = () => {
+  const wide = innerWidth - 2 * GRID;
+  return wide / Math.round(wide / GRID);
+};
 function floatPanel({ box, button, close, face, key, what, home, scale = 1 }) {
   const supply = document.querySelector("#readout .supply");
   let at = {};
@@ -166,18 +176,28 @@ function floatPanel({ box, button, close, face, key, what, home, scale = 1 }) {
       localStorage.setItem(key, JSON.stringify(at));
     } catch {}
   };
-  /* kept wholly on screen, whatever the window has shrunk to since it was put there */
+  /* Each is a whole number of grid squares wide and high, and sits on the lines, so that all its edges line
+     up with its neighbour's. It is kept on screen, whatever the window has shrunk to since it was put there. */
   function place() {
+    const col = column();
     /* as wide as the Milk Cow's box, but no more than a phone or a low window can spare */
     const wide = supply.offsetWidth;
-    if (wide)
-      box.style.width =
-        Math.min(wide * scale, innerWidth * (scale > 1 ? 0.48 : 0.45), innerHeight * 0.5) + "px";
+    if (wide) {
+      const most = Math.min(innerWidth * (scale > 1 ? 0.48 : 0.45), innerHeight * 0.5),
+        squares = Math.min(Math.round((wide * scale) / col), Math.floor(most / col));
+      box.style.width = squares * col + "px";
+    }
+    box.style.height = "";
+    box.style.height = Math.ceil(box.offsetHeight / GRID) * GRID + "px";
+    /* the nearest line to where it was put, but never off the screen */
+    const snap = (v, pitch, room) =>
+      GRID + pitch * clamp(Math.round((v - GRID) / pitch), 0, Math.max(0, Math.floor((room + 1) / pitch)));
     const under = $("readout").getBoundingClientRect().bottom,
       x = Number.isFinite(at.x) ? at.x : home(box),
-      y = Number.isFinite(at.y) ? at.y : under + 12;
-    box.style.left = clamp(x, 0, Math.max(0, innerWidth - box.offsetWidth)) + "px";
-    box.style.top = clamp(y, 0, Math.max(0, innerHeight - box.offsetHeight)) + "px";
+      /* left to itself it takes the first line clear of the top panel */
+      y = Number.isFinite(at.y) ? at.y : GRID + Math.ceil((under + 4 - GRID) / GRID) * GRID;
+    box.style.left = snap(x, col, innerWidth - 2 * GRID - box.offsetWidth) + "px";
+    box.style.top = snap(y, GRID, innerHeight - 2 * GRID - box.offsetHeight) + "px";
   }
   function open(v) {
     at.off = !v;
@@ -192,6 +212,8 @@ function floatPanel({ box, button, close, face, key, what, home, scale = 1 }) {
     e.preventDefault();
     box.setPointerCapture(e.pointerId);
     grab = [e.clientX - box.offsetLeft, e.clientY - box.offsetTop];
+    snapGrid.style.backgroundSize = `${column()}px ${GRID}px`;
+    snapGrid.hidden = false;
   };
   box.onpointermove = (e) => {
     if (!grab) return;
@@ -202,6 +224,7 @@ function floatPanel({ box, button, close, face, key, what, home, scale = 1 }) {
   box.onpointerup = box.onpointercancel = () => {
     if (!grab) return;
     grab = null;
+    snapGrid.hidden = true;
     at.x = box.offsetLeft;
     at.y = box.offsetTop;
     keep();
@@ -228,7 +251,7 @@ function floatPanel({ box, button, close, face, key, what, home, scale = 1 }) {
     face: "#depth",
     key: "still-watch-dial",
     what: "the depth dial",
-    home: () => 16,
+    home: () => GRID,
   });
   /* with the dial put away there would be no way to choose a depth, so asking for one brings it back */
   document.addEventListener("click", (e) => {
