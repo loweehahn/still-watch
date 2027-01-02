@@ -3,16 +3,17 @@
    engine room answers with the small red pointer a moment later. Orders go through the hidden buttons in
    #speeds and #drive, so that the rules for holding, refusing and restoring the engines live in one place. */
 const telegraph = (() => {
-  /* name, German lettering, centre of its sector in degrees from the top, and how wide that is */
+  /* name, German lettering (a | breaks the line), centre of its sector in degrees from the top, and how wide that
+     is. The dial shows German only, as the real ones did; the names are for the code and screen readers. */
   const ORDERS = [
       ["Stop", "Stopp", -130.5, 35],
-      ["Slow", "Langsame Fahrt", -95.5, 35],
-      ["Half", "Halbe Fahrt", -60.5, 35],
-      ["Full", "Große Fahrt", -25.5, 35],
+      ["Slow", "Langsame|Fahrt", -95.5, 35],
+      ["Half", "Halbe|Fahrt", -60.5, 35],
+      ["Full", "Große|Fahrt", -25.5, 35],
     ],
     DRIVES = [
-      ["bDiesel", "Dieselmotoren", 43, 70, "Diesel"],
-      ["bMotors", "E-Maschinen", 113, 70, "Electric"],
+      ["bDiesel", "Diesel-|motoren", 43, 70],
+      ["bMotors", "E-|Maschinen", 113, 70],
     ],
     ALL = [...ORDERS, ...DRIVES],
     el = $("tele"),
@@ -33,20 +34,26 @@ const telegraph = (() => {
      the depth dial beside it. Our own drawing. */
   let face = "",
     words = "";
-  const label = (key, d, r, big, small) => {
-    const [x, y] = at(d, r);
+  const label = (key, d, r, german) => {
+    const [x, y] = at(d, r),
+      lines = german.split("|");
     /* lettering runs along the spoke, the right way up on either side */
     words +=
       `<g transform="translate(${x} ${y}) rotate(${(d < 0 ? d + 90 : d - 90).toFixed(2)})">` +
-      `<text class="word ${key}" y="-2.2">${big}</text><text class="german ${key}" y="3.2">${small}</text></g>`;
+      lines
+        .map(
+          (line, i) => `<text class="word ${key}" y="${(i - (lines.length - 1) / 2) * 6.8}">${line}</text>`,
+        )
+        .join("") +
+      `</g>`;
   };
   ORDERS.forEach(([name, german, d, span]) => {
     face += `<path class="sector" data-key="${name}" d="${sector(d, span)}"/>`;
-    label(name.toLowerCase(), d, 33.5, name.toUpperCase(), german);
+    label(name.toLowerCase(), d, 34, german);
   });
-  DRIVES.forEach(([id, german, d, span, name]) => {
+  DRIVES.forEach(([id, german, d, span]) => {
     face += `<path class="sector" data-key="${id}" d="${sector(d, span)}"><title></title></path>`;
-    label(id, d, 31, name.toUpperCase(), german);
+    label(id, d, 31, german);
   });
   const art = gaugeArt("tele");
   /* fine graduations round the edge of the face, as on the depth dial */
@@ -62,7 +69,7 @@ const telegraph = (() => {
     face +
     ticks +
     `<text class="knots" x="60" y="87"></text>` +
-    `<text class="unit" x="60" y="94.5">SPEED</text>` +
+    `<text class="unit" x="60" y="94.5">FAHRT</text>` +
     `<text class="plate" x="60" y="101.5">MASCHINENTELEGRAF</text>` +
     art.shade +
     /* the depth dial's long black pointer, ending in the brass knob it is cranked by */

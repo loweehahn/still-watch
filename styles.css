@@ -714,19 +714,15 @@ button[aria-disabled="true"] {
   pointer-events: none;
 }
 /* a thin ring of the face's own colour, to part the lettering from a pointer under it */
-#tele .word,
-#tele .german {
+#tele .word {
   paint-order: stroke;
   stroke: #d9cea9;
   stroke-width: 1.1;
   stroke-linejoin: round;
 }
 #tele .word {
-  font-size: 6.6px;
+  font-size: 6.8px;
   font-weight: 600;
-}
-#tele .german {
-  font-size: 4.4px;
 }
 #tele text.stop {
   fill: #a62a1c;
