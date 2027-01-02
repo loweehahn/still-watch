@@ -58,7 +58,7 @@ console.log(sub.d, sub.batt, sub.phase);'
 
 - Drawing and sound stop when the window loses focus (`main.js`). In automated browsers this shows as a frozen "paused" screen.
 - `HOSTED` (a claude.ai copy) disables everything that goes online or asks for location. Live weather and place search use Open-Meteo, with coordinates rounded to one decimal place.
-- `VERSION` in `settings.js` is shown under the logo. Raise it (1.1, 1.2 and so on) in every commit that changes the app, and tell the player the new number.
+- `VERSION` in `settings.js` is shown under the logo. Raise it by one in every commit that changes the app, and tell the player the new number. The second figure started as the count of commits since the move from WebGL to WebGPU (version 2); a new first figure is for a change that big.
 - `js/` and `styles.css` are fetched with `cache: "no-cache"` before loading (the fetched styles replace the linked ones), so a normal reload picks up changes.
 
 ## Where things live
